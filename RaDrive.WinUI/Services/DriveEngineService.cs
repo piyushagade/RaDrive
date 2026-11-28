@@ -1638,7 +1638,7 @@ public sealed class DriveEngineService
             }
         }
 
-        foreach (var line in errStr.Split('\n').Reverse())
+        foreach (var line in Enumerable.Reverse(errStr.Split('\n')))
         {
             var trimmed = line.Trim();
             if (!string.IsNullOrWhiteSpace(trimmed) && !trimmed.Contains("NOTICE: Config file"))
