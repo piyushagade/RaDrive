@@ -25,6 +25,11 @@ public sealed class DriveEngineService
     private readonly SettingsService _settings;
     private readonly ConcurrentDictionary<string, int> _mountPids = new();
     private readonly ConcurrentDictionary<string, int> _mountRcPorts = new();
+    private readonly ConcurrentDictionary<string, string> _daemonMountedPoints = new();
+    private readonly ConcurrentDictionary<string, byte> _intendedMountedIds = new();
+    private readonly object _daemonLock = new();
+    private int _sharedDaemonPid;
+    private int _sharedDaemonPort;
     private readonly List<ActivityLogEntry> _activityLog = new();
     private readonly object _logLock = new();
     private readonly object _drivesLock = new();
@@ -492,10 +497,35 @@ public sealed class DriveEngineService
                 var remote = GetRcloneRemote(drive);
                 var logFile = Path.Combine(_settings.AppDataDirectory, $"rclone_{drive.Id}.log");
 
+                // For folder mounts, WinFsp requires the target folder NOT to exist (or parent must exist)
+                if (isFolderMount)
+                {
+                    var parent = Path.GetDirectoryName(mountTargetArg);
+                    if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                    if (Directory.Exists(mountTargetArg) && !Directory.EnumerateFileSystemEntries(mountTargetArg).Any())
+                    {
+                        try { Directory.Delete(mountTargetArg); } catch { }
+                    }
+                }
+
+                // 2a. Try Single-Process Shared Daemon (rclone rcd) when eligible (saves ~40-60MB RAM per mount)
+                var canUseDaemon = _settings.Current.UseSharedDaemon
+                    && string.IsNullOrWhiteSpace(drive.Config.CustomMountFlags)
+                    && string.IsNullOrWhiteSpace(drive.Config.ProxyUrl)
+                    && !drive.Config.IgnoreSslErrors
+                    && !(drive.Provider is "google_drive" or "google_workspace" && !drive.Config.UseTrash);
+
+                var mountedViaDaemon = false;
+                if (canUseDaemon && await EnsureSharedDaemonAsync(enginePath, confPath))
+                {
+                    mountedViaDaemon = await TryMountViaSharedDaemonAsync(drive, remote, mountTargetArg, drivePath);
+                }
+
                 var finalPid = 0;
                 var finalRcPort = 0;
                 var lastError = string.Empty;
 
+                if (!mountedViaDaemon)
                 for (int attempt = 0; attempt < 2; attempt++)
                 {
                     try { if (File.Exists(logFile)) File.Delete(logFile); } catch { }
@@ -503,17 +533,6 @@ public sealed class DriveEngineService
                     var rcPort = AllocateLoopbackPort();
                     var vfsMode = string.IsNullOrWhiteSpace(drive.Config.VfsCacheMode) ? "full" : drive.Config.VfsCacheMode.Trim();
                     var dirCache = string.IsNullOrWhiteSpace(drive.Config.DirCacheTime) ? "5m" : drive.Config.DirCacheTime.Trim();
-
-                    // For folder mounts, WinFsp requires the target folder NOT to exist (or parent must exist)
-                    if (isFolderMount)
-                    {
-                        var parent = Path.GetDirectoryName(mountTargetArg);
-                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-                        if (Directory.Exists(mountTargetArg) && !Directory.EnumerateFileSystemEntries(mountTargetArg).Any())
-                        {
-                            try { Directory.Delete(mountTargetArg); } catch { }
-                        }
-                    }
 
                     var args = new StringBuilder();
                     args.Append($"mount \"{remote}\" \"{mountTargetArg}\" ");
@@ -528,6 +547,10 @@ public sealed class DriveEngineService
                     if (drive.MountAsNetworkDrive && !isFolderMount)
                     {
                         args.Append("--network-mode ");
+                    }
+                    if (drive.MountAsPublicDrive)
+                    {
+                        args.Append("-o uid=-1,gid=-1 ");
                     }
                     if (drive.Config.IgnoreSslErrors)
                     {
@@ -616,15 +639,23 @@ public sealed class DriveEngineService
                     if (attempt == 0) Thread.Sleep(800);
                 }
 
-                if (finalPid == 0)
+                if (!mountedViaDaemon && finalPid == 0)
                 {
                     SetDriveError(drives, idx, lastError);
                     AddActivity(drive.Name, letter, "Mount Failed", lastError, "Error");
                     return (false, lastError, drives[idx]);
                 }
 
-                _mountPids[drive.Id] = finalPid;
-                if (finalRcPort > 0) _mountRcPorts[drive.Id] = finalRcPort;
+                if (mountedViaDaemon)
+                {
+                    _daemonMountedPoints[drive.Id] = mountTargetArg;
+                    _mountRcPorts[drive.Id] = _sharedDaemonPort;
+                }
+                else
+                {
+                    _mountPids[drive.Id] = finalPid;
+                    if (finalRcPort > 0) _mountRcPorts[drive.Id] = finalRcPort;
+                }
             }
             else if (drive.Provider is "webdav" or "nextcloud")
             {
@@ -687,6 +718,7 @@ public sealed class DriveEngineService
                 Thread.Sleep(200);
             }
 
+            _intendedMountedIds[drive.Id] = 1;
             drives[idx] = drive;
             PersistDrives(drives);
             if (!isFolderMount) ApplyCustomDriveIcon(letter, drive.CustomIconPath);
@@ -709,8 +741,23 @@ public sealed class DriveEngineService
             var letter = drive.Letter.ToUpperInvariant();
             var drivePath = isFolderMount ? drive.MountFolderPath!.TrimEnd('\\') : $"{letter}:\\";
 
+            _intendedMountedIds.TryRemove(drive.Id, out _);
             _mountRcPorts.TryRemove(drive.Id, out _);
             var hadTrackedPid = false;
+
+            if (_daemonMountedPoints.TryRemove(drive.Id, out var daemonMountPt) && _sharedDaemonPort > 0)
+            {
+                hadTrackedPid = true;
+                try
+                {
+                    var payload = JsonSerializer.Serialize(new { mountPoint = daemonMountPt });
+                    using var resp = RcHttp.PostAsync(
+                        $"http://127.0.0.1:{_sharedDaemonPort}/mount/unmount",
+                        new StringContent(payload, Encoding.UTF8, "application/json")).GetAwaiter().GetResult();
+                }
+                catch { }
+            }
+
             if (_mountPids.TryRemove(drive.Id, out var pid))
             {
                 hadTrackedPid = true;
@@ -1009,7 +1056,10 @@ public sealed class DriveEngineService
             CreatedAt = src.CreatedAt,
             LastMountedAt = src.LastMountedAt,
             CustomIconPath = src.CustomIconPath,
-            MountAsNetworkDrive = src.MountAsNetworkDrive
+            MountAsNetworkDrive = src.MountAsNetworkDrive,
+            MountFolderPath = src.MountFolderPath,
+            MountAsPublicDrive = src.MountAsPublicDrive,
+            GroupName = src.GroupName
         };
     }
 
@@ -2426,6 +2476,151 @@ public sealed class DriveEngineService
         }
 
         return (imported, skipped);
+    }
+
+    private async Task<bool> EnsureSharedDaemonAsync(string enginePath, string confPath)
+    {
+        lock (_daemonLock)
+        {
+            if (_sharedDaemonPid > 0 && _sharedDaemonPort > 0 && IsProcessAlive(_sharedDaemonPid))
+                return true;
+        }
+
+        var port = AllocateLoopbackPort();
+        var logFile = Path.Combine(_settings.AppDataDirectory, "rclone_daemon.log");
+        var (dl, ul) = GetEffectiveBandwidthLimitsKbps();
+        var bwArg = (dl > 0 || ul > 0)
+            ? $" --bwlimit {(ul > 0 ? $"{ul}k" : "off")}:{(dl > 0 ? $"{dl}k" : "off")}"
+            : "";
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = enginePath,
+            Arguments = $"rcd --rc-addr 127.0.0.1:{port} --rc-no-auth --config \"{confPath}\" --cache-dir \"{_settings.Current.CacheDirectory}\" --vfs-cache-max-size {_settings.Current.MaxCacheSizeGb}G --log-file \"{logFile}\" --log-level NOTICE{bwArg}",
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden
+        };
+        ApplyProxyEnvironment(psi, null);
+
+        Process? proc;
+        try { proc = Process.Start(psi); }
+        catch { return false; }
+        if (proc is null) return false;
+
+        for (int i = 0; i < 30; i++)
+        {
+            await Task.Delay(100);
+            if (proc.HasExited) return false;
+            try
+            {
+                using var resp = await RcHttp.PostAsync($"http://127.0.0.1:{port}/rc/noop", new StringContent("{}", Encoding.UTF8, "application/json"));
+                if (resp.IsSuccessStatusCode)
+                {
+                    lock (_daemonLock)
+                    {
+                        _sharedDaemonPid = proc.Id;
+                        _sharedDaemonPort = port;
+                    }
+                    return true;
+                }
+            }
+            catch { }
+        }
+
+        try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+        return false;
+    }
+
+    private async Task<bool> TryMountViaSharedDaemonAsync(DriveItem drive, string remote, string mountTargetArg, string drivePath)
+    {
+        if (_sharedDaemonPort <= 0) return false;
+
+        var vfsMode = (drive.Config.VfsCacheMode ?? "full").Trim().ToLowerInvariant() switch
+        {
+            "off" => 0,
+            "minimal" => 1,
+            "writes" => 2,
+            _ => 3
+        };
+
+        var extraOpts = new List<string>();
+        if (drive.MountAsPublicDrive)
+        {
+            extraOpts.Add("uid=-1");
+            extraOpts.Add("gid=-1");
+        }
+
+        var body = new Dictionary<string, object>
+        {
+            ["fs"] = remote,
+            ["mountPoint"] = mountTargetArg,
+            ["mountOpt"] = new Dictionary<string, object>
+            {
+                ["VolumeName"] = drive.Name,
+                ["NetworkMode"] = drive.MountAsNetworkDrive && !drive.IsFolderMount,
+                ["AllowOther"] = drive.MountAsPublicDrive,
+                ["ExtraOptions"] = extraOpts
+            },
+            ["vfsOpt"] = new Dictionary<string, object>
+            {
+                ["CacheMode"] = vfsMode,
+                ["ReadOnly"] = drive.ReadOnly
+            }
+        };
+
+        try
+        {
+            var json = JsonSerializer.Serialize(body);
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var resp = await client.PostAsync(
+                $"http://127.0.0.1:{_sharedDaemonPort}/mount/mount",
+                new StringContent(json, Encoding.UTF8, "application/json"));
+
+            if (!resp.IsSuccessStatusCode) return false;
+
+            for (int i = 0; i < 30; i++)
+            {
+                if (Directory.Exists(drivePath)) return true;
+                await Task.Delay(i < 10 ? 50 : 120);
+            }
+        }
+        catch { }
+
+        return false;
+    }
+
+    public async Task<int> RunHealthWatchdogAsync()
+    {
+        if (!_settings.Current.HealthWatchdogEnabled || _intendedMountedIds.IsEmpty) return 0;
+
+        var drives = GetDrives();
+        int recovered = 0;
+        foreach (var drive in drives)
+        {
+            if (!_intendedMountedIds.ContainsKey(drive.Id)) continue;
+            var target = drive.IsFolderMount ? drive.MountFolderPath! : $"{drive.Letter.ToUpperInvariant()}:\\";
+            if (!Directory.Exists(target))
+            {
+                AddActivity(drive.Name, drive.IsFolderMount ? "" : drive.Letter, "Watchdog", $"Detected dropped mount on {drive.MountTargetDisplay}; reconnecting...", "Warning");
+                var (ok, _, _) = await MountDriveAsync(drive.Id);
+                if (ok) recovered++;
+            }
+        }
+        return recovered;
+    }
+
+    public void ShutdownSharedDaemon()
+    {
+        lock (_daemonLock)
+        {
+            if (_sharedDaemonPid > 0)
+            {
+                try { using var p = Process.GetProcessById(_sharedDaemonPid); p.Kill(entireProcessTree: true); } catch { }
+                _sharedDaemonPid = 0;
+                _sharedDaemonPort = 0;
+            }
+        }
     }
 
     private static bool IsProcessAlive(int pid)

@@ -107,6 +107,30 @@
 
                             <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
+                            <!-- UI Language -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Language" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Choose the display language for navigation and workspace controls."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ComboBox
+                                    x:Name="LanguageCombo"
+                                    Grid.Column="1"
+                                    Width="170"
+                                    VerticalAlignment="Center"
+                                    SelectionChanged="LanguageCombo_SelectionChanged" />
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
                             <!-- Accent Color Palette -->
                             <Grid ColumnSpacing="16">
                                 <Grid.ColumnDefinitions>
@@ -312,6 +336,58 @@
                                     <ComboBoxItem Content="RaDrive VFS (WinFsp)" Tag="radrive_vfs" />
                                     <ComboBoxItem Content="Native Windows Loopback" Tag="native_loopback" />
                                 </ComboBox>
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <!-- Shared Single-Process Daemon -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Single-Process Multi-Mount Daemon (rclone rcd)" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Share one background engine process across multiple mounts to dramatically reduce RAM usage and speed up mounting."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="SharedDaemonToggle"
+                                    Grid.Column="1"
+                                    MinWidth="0"
+                                    HorizontalAlignment="Right"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <!-- Health Watchdog -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Auto-Reconnect Health Watchdog" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Monitor mounted drives every 30 seconds and automatically reconnect if a VPN or remote session drops."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="HealthWatchdogToggle"
+                                    Grid.Column="1"
+                                    MinWidth="0"
+                                    HorizontalAlignment="Right"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Center" />
                             </Grid>
                         </StackPanel>
                     </StackPanel>

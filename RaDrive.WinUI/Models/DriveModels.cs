@@ -232,6 +232,12 @@ public sealed class DriveItem
     [JsonPropertyName("mountFolderPath")]
     public string? MountFolderPath { get; set; }
 
+    [JsonPropertyName("mountAsPublicDrive")]
+    public bool MountAsPublicDrive { get; set; }
+
+    [JsonPropertyName("groupName")]
+    public string? GroupName { get; set; }
+
     public bool IsFolderMount => !string.IsNullOrWhiteSpace(MountFolderPath);
     public string MountTargetDisplay => IsFolderMount ? MountFolderPath! : $"{Letter.ToUpperInvariant()}:\\";
 }
@@ -324,6 +330,15 @@ public sealed class AppSettings
 
     [JsonPropertyName("explorerContextMenuEnabled")]
     public bool ExplorerContextMenuEnabled { get; set; }
+
+    [JsonPropertyName("language")]
+    public string Language { get; set; } = "en";
+
+    [JsonPropertyName("useSharedDaemon")]
+    public bool UseSharedDaemon { get; set; } = true;
+
+    [JsonPropertyName("healthWatchdogEnabled")]
+    public bool HealthWatchdogEnabled { get; set; } = true;
 }
 
 public sealed class SystemInfo

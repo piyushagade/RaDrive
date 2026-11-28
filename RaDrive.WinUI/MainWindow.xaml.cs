@@ -97,11 +97,45 @@ public sealed partial class MainWindow : Window
                 await App.DriveEngine.ApplyBandwidthLimitsToRunningMountsAsync();
         };
         scheduleTimer.Start();
+
+        // Background Health Watchdog (every 30 seconds)
+        var watchdogTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        watchdogTimer.Tick += async (_, _) => await App.DriveEngine.RunHealthWatchdogAsync();
+        watchdogTimer.Start();
+
+        // Apply saved UI language
+        LocalizationService.SetLanguage(App.Settings.Current.Language);
+        LocalizationService.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyLocalizedNavLabels);
+        ApplyLocalizedNavLabels();
+
         _ = Task.Run(async () =>
         {
             await Task.Delay(1200);
             await App.DriveEngine.AutoMountEnabledDrivesAsync("Startup");
         });
+    }
+
+    private void ApplyLocalizedNavLabels()
+    {
+        foreach (var item in NavView.MenuItems.OfType<NavigationViewItem>())
+        {
+            item.Content = item.Tag?.ToString() switch
+            {
+                "dashboard" => LocalizationService.T("Nav.Dashboard"),
+                "activity" => LocalizationService.T("Nav.Activity"),
+                "providers" => LocalizationService.T("Nav.Providers"),
+                _ => item.Content
+            };
+        }
+        foreach (var item in NavView.FooterMenuItems.OfType<NavigationViewItem>())
+        {
+            item.Content = item.Tag?.ToString() switch
+            {
+                "whatsnew" => LocalizationService.T("Nav.WhatsNew"),
+                "about" => LocalizationService.T("Nav.About"),
+                _ => item.Content
+            };
+        }
     }
 
     private void OnSystemResumed()
@@ -453,6 +487,7 @@ public sealed partial class MainWindow : Window
         if (result == ContentDialogResult.Primary)
         {
             await App.DriveEngine.DisconnectAllMountedAsync();
+            App.DriveEngine.ShutdownSharedDaemon();
             ExitNow();
         }
         else if (result == ContentDialogResult.Secondary)

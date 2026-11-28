@@ -69,6 +69,18 @@
                     </InfoBar.ActionButton>
                 </InfoBar>
 
+                <!-- Auto-Updater Notification Banner -->
+                <InfoBar
+                    x:Name="UpdateBannerBar"
+                    IsOpen="False"
+                    IsClosable="True"
+                    Severity="Informational"
+                    Title="Update Available">
+                    <InfoBar.ActionButton>
+                        <Button x:Name="InstallUpdateBtn" Content="Download &amp; Install" Click="InstallUpdate_Click" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
                 <!-- Unified Detailed Status Card -->
                 <Border
                     CornerRadius="8"
@@ -252,6 +264,14 @@
                                 </StackPanel>
                             </Grid>
                         </Border>
+
+                        <!-- Workspace Group Tabs (shown when any drive has a group) -->
+                        <StackPanel
+                            x:Name="WorkspaceGroupsPanel"
+                            Orientation="Horizontal"
+                            Spacing="6"
+                            Padding="16,10,16,0"
+                            Visibility="Collapsed" />
 
                         <!-- Card Body -->
                         <StackPanel x:Name="DrivesListPanel" Padding="16,12,16,14" Spacing="8" />

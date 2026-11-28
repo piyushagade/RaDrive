@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using RaDrive.Services;
 
 namespace RaDrive.Views;
 
@@ -47,6 +48,28 @@ public sealed partial class AboutPage : Page
         WinFspStatusText.Foreground = sys.WinFspAvailable
             ? (Brush)Application.Current.Resources["SuccessDotBrush"]
             : (Brush)Application.Current.Resources["DangerDotBrush"];
+    }
+
+    private async void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesBtn.IsEnabled = false;
+        var res = await UpdateService.CheckForUpdatesAsync();
+        CheckUpdatesBtn.IsEnabled = true;
+
+        var dialog = new ContentDialog
+        {
+            Title = res.UpdateAvailable ? $"Update Available — v{res.LatestVersion}" : "Up to Date",
+            Content = new TextBlock { Text = res.Message, TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = res.UpdateAvailable ? "Download & Install" : null,
+            CloseButtonText = "Close",
+            DefaultButton = res.UpdateAvailable ? ContentDialogButton.Primary : ContentDialogButton.Close,
+            XamlRoot = XamlRoot
+        };
+
+        if (await dialog.ShowAsync() == ContentDialogResult.Primary && res.UpdateAvailable)
+        {
+            await UpdateService.DownloadAndLaunchInstallerAsync(res);
+        }
     }
 
     private void OpenWhatsNew_Click(object sender, RoutedEventArgs e)

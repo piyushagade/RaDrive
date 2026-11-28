@@ -492,8 +492,16 @@ public static class DriveDialogs
         var autoMountCheck = new CheckBox { Content = "Auto-mount on boot", IsChecked = existing?.AutoMount ?? true, MinWidth = 0 };
         var fileLockCheck = new CheckBox { Content = "Office File Lock", IsChecked = existing?.FileLock ?? selectedProvider.SupportsFileLock, MinWidth = 0 };
         var mountAsNetworkCheck = new CheckBox { Content = "Mount as Network Drive", IsChecked = existing?.MountAsNetworkDrive ?? false, MinWidth = 0 };
+        var mountAsPublicCheck = new CheckBox { Content = "Public Drive (Admin Apps)", IsChecked = existing?.MountAsPublicDrive ?? false, MinWidth = 0 };
         var ignoreSslCheck = new CheckBox { Content = "Ignore Self-Signed SSL", IsChecked = existing?.Config.IgnoreSslErrors ?? false, MinWidth = 0 };
         var useTrashCheck = new CheckBox { Content = "Use Cloud Trash / Recycle Bin", IsChecked = existing?.Config.UseTrash ?? true, MinWidth = 0 };
+
+        var groupBox = new TextBox
+        {
+            Header = "Workspace / Group (Optional)",
+            PlaceholderText = "e.g., Work, Home NAS, Media",
+            Text = existing?.GroupName ?? ""
+        };
 
         // SSH Private Key auth fields (for SFTP)
         var sshKeyPathBox = new TextBox
@@ -877,6 +885,7 @@ public static class DriveDialogs
                 {
                     selectedBanner,
                     nameLetterGrid,
+                    groupBox,
                     fieldsPanel,
                     iconCard,
                     optionsCard,
@@ -1022,6 +1031,7 @@ public static class DriveDialogs
             if (def.Id != "local_disk")
             {
                 visibleOptions.Add(mountAsNetworkCheck);
+                visibleOptions.Add(mountAsPublicCheck);
                 visibleOptions.Add(ignoreSslCheck);
             }
             if (def.Id is "google_drive" or "google_workspace")
@@ -1342,6 +1352,8 @@ public static class DriveDialogs
         drive.AutoMount = autoMountCheck.IsChecked ?? true;
         drive.FileLock = selectedProvider.SupportsFileLock && (fileLockCheck.IsChecked ?? false);
         drive.MountAsNetworkDrive = selectedProvider.Id != "local_disk" && (mountAsNetworkCheck.IsChecked ?? false);
+        drive.MountAsPublicDrive = selectedProvider.Id != "local_disk" && (mountAsPublicCheck.IsChecked ?? false);
+        drive.GroupName = string.IsNullOrWhiteSpace(groupBox.Text) ? null : groupBox.Text.Trim();
         drive.MountFolderPath = selectedProvider.Id != "local_disk" && !string.IsNullOrWhiteSpace(mountFolderBox.Text)
             ? mountFolderBox.Text.Trim()
             : null;

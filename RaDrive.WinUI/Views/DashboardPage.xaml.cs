@@ -12,6 +12,9 @@ public sealed partial class DashboardPage : Page
     private readonly ToastController _toast;
     private readonly HashSet<string> _busyDriveIds = new();
     private readonly DispatcherTimer _telemetryTimer;
+    private string? _activeGroupFilter;
+    private UpdateCheckResult? _pendingUpdate;
+    private static bool _startupUpdateChecked;
 
     public DashboardPage()
     {
@@ -24,6 +27,11 @@ public sealed partial class DashboardPage : Page
         {
             await RefreshAllAsync();
             _telemetryTimer.Start();
+            if (!_startupUpdateChecked)
+            {
+                _startupUpdateChecked = true;
+                _ = CheckForStartupUpdateAsync();
+            }
         };
         App.DriveEngine.DrivesChanged += OnDrivesChanged;
         Unloaded += (_, _) =>
@@ -127,31 +135,131 @@ public sealed partial class DashboardPage : Page
         UnmountAllBtn.IsEnabled = mounted.Count > 0;
 
         DriveCountBadge.Text = drives.Count == 1 ? "1 drive" : $"{drives.Count} drives";
+        RenderWorkspaceGroupTabs(drives);
+        RenderDriveRows(ApplyDriveFilters(drives));
+    }
+
+    private List<DriveItem> ApplyDriveFilters(List<DriveItem> drives)
+    {
         var filter = DriveFilterBox?.Text?.Trim() ?? string.Empty;
-        var filtered = string.IsNullOrEmpty(filter)
-            ? drives
-            : drives.Where(d =>
-                d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                d.Letter.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                d.Provider.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                (d.MountFolderPath?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
-              .ToList();
-        RenderDriveRows(filtered);
+        return drives.Where(d =>
+            (string.IsNullOrEmpty(_activeGroupFilter) || string.Equals(d.GroupName, _activeGroupFilter, StringComparison.OrdinalIgnoreCase)) &&
+            (string.IsNullOrEmpty(filter) ||
+             d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+             d.Letter.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+             d.Provider.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+             (d.GroupName?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false) ||
+             (d.MountFolderPath?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false)))
+          .ToList();
+    }
+
+    private void RenderWorkspaceGroupTabs(List<DriveItem> drives)
+    {
+        var groups = drives
+            .Select(d => d.GroupName?.Trim())
+            .Where(g => !string.IsNullOrWhiteSpace(g))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (groups.Count == 0)
+        {
+            _activeGroupFilter = null;
+            WorkspaceGroupsPanel.Visibility = Visibility.Collapsed;
+            return;
+        }
+
+        WorkspaceGroupsPanel.Visibility = Visibility.Visible;
+        WorkspaceGroupsPanel.Children.Clear();
+
+        void AddTab(string label, string? groupKey)
+        {
+            var isSelected = string.Equals(_activeGroupFilter, groupKey, StringComparison.OrdinalIgnoreCase);
+            var btn = new Button
+            {
+                Content = label,
+                CornerRadius = new CornerRadius(12),
+                Padding = new Thickness(10, 3, 10, 3),
+                FontSize = 11
+            };
+            if (isSelected) btn.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            btn.Click += (_, _) =>
+            {
+                _activeGroupFilter = groupKey;
+                RenderWorkspaceGroupTabs(drives);
+                RenderDriveRows(ApplyDriveFilters(drives));
+            };
+            WorkspaceGroupsPanel.Children.Add(btn);
+        }
+
+        AddTab("All Workspaces", null);
+        foreach (var g in groups) AddTab(g!, g);
+
+        if (!string.IsNullOrEmpty(_activeGroupFilter))
+        {
+            var grpName = _activeGroupFilter;
+            var mountGrpBtn = new Button { Content = $"Mount {grpName}", Padding = new Thickness(8, 3, 8, 3), FontSize = 11 };
+            mountGrpBtn.Click += async (_, _) =>
+            {
+                var targets = App.DriveEngine.GetDrives()
+                    .Where(d => string.Equals(d.GroupName, grpName, StringComparison.OrdinalIgnoreCase) && d.Status != "mounted")
+                    .ToList();
+                int okCount = 0;
+                foreach (var d in targets)
+                {
+                    var (ok, _, _) = await App.DriveEngine.MountDriveAsync(d.Id);
+                    if (ok) okCount++;
+                }
+                await RefreshAllAsync();
+                _toast.Show("Workspace Mounted", $"Mounted {okCount} of {targets.Count} drive(s) in {grpName}.", InfoBarSeverity.Success);
+            };
+            WorkspaceGroupsPanel.Children.Add(mountGrpBtn);
+
+            var unmountGrpBtn = new Button { Content = $"Unmount {grpName}", Padding = new Thickness(8, 3, 8, 3), FontSize = 11 };
+            unmountGrpBtn.Click += async (_, _) =>
+            {
+                var targets = App.DriveEngine.GetDrives()
+                    .Where(d => string.Equals(d.GroupName, grpName, StringComparison.OrdinalIgnoreCase) && d.Status == "mounted")
+                    .ToList();
+                if (targets.Count == 0) return;
+                if (!await DriveDialogs.ConfirmUnmountAllAsync(XamlRoot, targets)) return;
+                foreach (var d in targets) await App.DriveEngine.UnmountDriveAsync(d.Id);
+                await RefreshAllAsync();
+                _toast.Show("Workspace Unmounted", $"Disconnected {targets.Count} drive(s) in {grpName}.", InfoBarSeverity.Informational);
+            };
+            WorkspaceGroupsPanel.Children.Add(unmountGrpBtn);
+        }
+    }
+
+    private async Task CheckForStartupUpdateAsync()
+    {
+        var result = await UpdateService.CheckForUpdatesAsync();
+        if (result.UpdateAvailable)
+        {
+            _pendingUpdate = result;
+            DispatcherQueue.TryEnqueue(() =>
+            {
+                UpdateBannerBar.Title = $"RaDrive v{result.LatestVersion} Available";
+                UpdateBannerBar.Message = result.Message;
+                UpdateBannerBar.IsOpen = true;
+            });
+        }
+    }
+
+    private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (_pendingUpdate is null) return;
+        InstallUpdateBtn.IsEnabled = false;
+        InstallUpdateBtn.Content = "Downloading...";
+        var (ok, msg) = await UpdateService.DownloadAndLaunchInstallerAsync(_pendingUpdate);
+        InstallUpdateBtn.IsEnabled = true;
+        InstallUpdateBtn.Content = "Download & Install";
+        _toast.Show(ok ? "Update Ready" : "Update Failed", msg, ok ? InfoBarSeverity.Success : InfoBarSeverity.Error);
     }
 
     private void DriveFilterBox_TextChanged(object sender, TextChangedEventArgs e)
     {
-        var drives = App.DriveEngine.GetDrives();
-        var filter = DriveFilterBox.Text?.Trim() ?? string.Empty;
-        var filtered = string.IsNullOrEmpty(filter)
-            ? drives
-            : drives.Where(d =>
-                d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                d.Letter.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                d.Provider.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
-                (d.MountFolderPath?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
-              .ToList();
-        RenderDriveRows(filtered);
+        RenderDriveRows(ApplyDriveFilters(App.DriveEngine.GetDrives()));
     }
 
     private void AddDriveAccelerator_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
@@ -292,6 +400,28 @@ public sealed partial class DashboardPage : Page
                     Padding = new Thickness(6, 1, 6, 1),
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock { Text = "Network", FontSize = 11, Opacity = 0.75 }
+                });
+            }
+            if (drive.MountAsPublicDrive)
+            {
+                titleRow.Children.Add(new Border
+                {
+                    Background = mutedBg,
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = "Public", FontSize = 11, Opacity = 0.75 }
+                });
+            }
+            if (!string.IsNullOrWhiteSpace(drive.GroupName))
+            {
+                titleRow.Children.Add(new Border
+                {
+                    Background = mutedBg,
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = drive.GroupName, FontSize = 11, Opacity = 0.75 }
                 });
             }
             infoStack.Children.Add(titleRow);

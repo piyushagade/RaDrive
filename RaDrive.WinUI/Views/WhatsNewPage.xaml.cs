@@ -16,10 +16,24 @@ public sealed partial class WhatsNewPage : Page
     private static readonly ReleaseNotesEntry[] Releases =
     [
         new(
-            Version: "v2.3.1",
+            Version: "v2.4.0",
             Date: "Current Release",
-            Headline: "Folder Mounts, Remote Browser, Proxy & Bandwidth Schedules, Explorer Menu & 31 Providers",
+            Headline: "In-App Auto-Updater, Shared rclone rcd Daemon, Public Drives, Workspaces, Watchdog & i18n",
             IsLatest: true,
+            Highlights:
+            [
+                "Added an in-app GitHub Release Auto-Updater with automatic startup check, Check for Updates button in About, SHA-256 verification against SHA256SUMS.txt, and guided installer launch.",
+                "Added a Single-Process Multi-Mount Engine (rclone rcd) that shares one background engine daemon across mounted drives via RC /mount/mount and /mount/unmount, cutting memory footprint and speeding up mounts.",
+                "Added Public Drive mode (-o uid=-1,gid=-1 / AllowOther) so mounted drives are visible to elevated Administrator applications.",
+                "Added Workspace Groups to organize drives (e.g., Work, Home NAS, Media) with 1-click Mount Group / Unmount Group pills on the Dashboard.",
+                "Added a 30-second Auto-Reconnect Health Watchdog that automatically recovers dropped VPN or remote mounts.",
+                "Added Multi-Language UI support (English, Español, Français, Deutsch, 日本語, 한국어, 中文, हिन्दी) selectable live in Settings."
+            ]),
+        new(
+            Version: "v2.3.1",
+            Date: "Previous Release",
+            Headline: "Folder Mounts, Remote Browser, Proxy & Bandwidth Schedules, Explorer Menu & 31 Providers",
+            IsLatest: false,
             Highlights:
             [
                 "Added Mount to Local Folder (NTFS Mount Point) so remote drives can mount directly into a folder path without consuming a Windows drive letter.",

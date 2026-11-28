@@ -37,9 +37,21 @@ public sealed partial class SettingsPage : Page
             _ => 0
         };
 
+        LanguageCombo.Items.Clear();
+        int selectedLangIdx = 0;
+        for (int i = 0; i < LocalizationService.SupportedLanguages.Count; i++)
+        {
+            var (code, label) = LocalizationService.SupportedLanguages[i];
+            LanguageCombo.Items.Add(new ComboBoxItem { Content = label, Tag = code });
+            if (string.Equals(code, s.Language, StringComparison.OrdinalIgnoreCase)) selectedLangIdx = i;
+        }
+        LanguageCombo.SelectedIndex = selectedLangIdx;
+
         MinimizeToTrayToggle.IsOn = s.MinimizeToTray;
         AutoStartToggle.IsOn = s.AutoStartOnBoot;
         ContextMenuToggle.IsOn = s.ExplorerContextMenuEnabled;
+        SharedDaemonToggle.IsOn = s.UseSharedDaemon;
+        HealthWatchdogToggle.IsOn = s.HealthWatchdogEnabled;
 
         MountEngineCombo.SelectedIndex = s.MountEngine == "native_loopback" ? 1 : 0;
         CacheDirBox.Text = s.CacheDirectory;
@@ -164,6 +176,18 @@ public sealed partial class SettingsPage : Page
             EngineDot.Fill = warnDot;
     }
 
+    private void LanguageCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (LanguageCombo.SelectedItem is ComboBoxItem item && item.Tag is string code)
+        {
+            App.Settings.Current.Language = code;
+            App.Settings.Save();
+            LocalizationService.SetLanguage(code);
+            _toast.Show("Language Updated", $"Switched UI language to {item.Content}.", InfoBarSeverity.Informational);
+        }
+    }
+
     private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
@@ -187,6 +211,13 @@ public sealed partial class SettingsPage : Page
         s.MinimizeToTray = MinimizeToTrayToggle.IsOn;
         s.AutoStartOnBoot = AutoStartToggle.IsOn;
         s.ExplorerContextMenuEnabled = ContextMenuToggle.IsOn;
+        s.UseSharedDaemon = SharedDaemonToggle.IsOn;
+        s.HealthWatchdogEnabled = HealthWatchdogToggle.IsOn;
+        if (LanguageCombo.SelectedItem is ComboBoxItem langItem && langItem.Tag is string langCode)
+        {
+            s.Language = langCode;
+            LocalizationService.SetLanguage(langCode);
+        }
         s.CacheDirectory = string.IsNullOrWhiteSpace(CacheDirBox.Text)
             ? Path.Combine(App.Settings.AppDataDirectory, "Cache")
             : CacheDirBox.Text.Trim();
