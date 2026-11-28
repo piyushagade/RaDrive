@@ -72,11 +72,23 @@ jobs:
             Invoke-WebRequest -Uri $msiAsset.browser_download_url -OutFile "RaDrive.WinUI\engine\winfsp-installer.msi"
           }
 
-      - name: Build Release x64
+      - name: Build & Publish Release x64 (self-contained)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = "${{ steps.version.outputs.value }}"
-          dotnet build RaDrive.WinUI/RaDrive.csproj -c Release -p:Platform=x64 -p:Version=$ver -p:AssemblyVersion=$ver.0 -p:FileVersion=$ver.0 -p:InformationalVersion=$ver
+          $numVer = "$ver.0"
+          dotnet publish RaDrive.WinUI/RaDrive.csproj `
+            -c Release `
+            -r win-x64 `
+            -p:Platform=x64 `
+            --self-contained true `
+            -p:Version=$ver `
+            -p:AssemblyVersion=$numVer `
+            -p:FileVersion=$numVer `
+            -p:InformationalVersion=$ver `
+            -o publish/app `
+            --nologo
 
       - name: Ensure Inno Setup 6
         shell: pwsh
@@ -93,7 +105,9 @@ jobs:
         id: installer
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $ver = "${{ steps.version.outputs.value }}"
+          $workspace = (Get-Location).Path
           $iscc = @(
             "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
             "C:\Program Files\Inno Setup 6\ISCC.exe"
@@ -103,7 +117,7 @@ jobs:
           }
 
           New-Item -ItemType Directory -Force -Path "dist" | Out-Null
-          & $iscc "/DMyAppVersion=$ver" "installer\RaDrive.iss"
+          & $iscc "/DMyAppVersion=$ver" "/DSourceDir=$workspace\publish\app" "installer\RaDrive.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           $setupPath = "dist\RaDrive-Setup-$ver-x64.exe"
@@ -116,7 +130,7 @@ jobs:
           $stage = "dist\portable-stage"
           if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item -Path "RaDrive.WinUI\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\*" -Destination $stage -Recurse -Force
+          Copy-Item -Path "publish\app\*" -Destination $stage -Recurse -Force
           New-Item -ItemType Directory -Force -Path "$stage\engine" | Out-Null
           Copy-Item -Path "RaDrive.WinUI\engine\*" -Destination "$stage\engine" -Force
           Copy-Item -Path "README.md","LICENSE" -Destination $stage -Force

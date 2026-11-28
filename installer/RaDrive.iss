@@ -8,7 +8,9 @@
 #define MyAppPublisher "Piyush Agade"
 #define MyAppURL "https://github.com/piyushagade/RaDrive"
 #define MyAppExeName "RaDrive.exe"
-#define BuildOutputDir "..\RaDrive.WinUI\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64"
+#ifndef SourceDir
+  #define SourceDir "..\RaDrive.WinUI\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64"
+#endif
 
 [Setup]
 AppId={{C4E91B2A-7F08-4D63-A914-5B8E2F4C1D90}
@@ -39,7 +41,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "autostart"; Description: "Launch RaDrive at Windows startup"; GroupDescription: "Startup:"
 
 [Files]
-Source: "{#BuildOutputDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\RaDrive.WinUI\engine\*"; DestDir: "{app}\engine"; Flags: ignoreversion skipifsourcedoesntexist
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
