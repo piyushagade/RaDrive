@@ -9,7 +9,7 @@
 #define MyAppURL "https://github.com/piyushagade/RaDrive"
 #define MyAppExeName "RaDrive.exe"
 #ifndef SourceDir
-  #define SourceDir "..\RaDrive.WinUI\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64"
+  #define SourceDir "..\RaDrive.WinUI\bin\x64\Release\net8.0-windows10.0.19041.0\win-x64\publish"
 #endif
 
 [Setup]

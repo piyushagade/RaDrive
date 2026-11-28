@@ -8,7 +8,8 @@ param(
 $ErrorActionPreference = "Stop"
 
 $outDir = Join-Path $PSScriptRoot "RaDrive.WinUI\bin\x64\$Configuration\net8.0-windows10.0.19041.0\win-x64"
-$exe = Join-Path $outDir "RaDrive.exe"
+$publishDir = Join-Path $outDir "publish"
+$exe = if ($Package) { Join-Path $publishDir "RaDrive.exe" } else { Join-Path $outDir "RaDrive.exe" }
 
 $running = Get-Process -Name "RaDrive" -ErrorAction SilentlyContinue
 if ($running) {
@@ -17,7 +18,11 @@ if ($running) {
 }
 
 $proj = Join-Path $PSScriptRoot "RaDrive.WinUI\RaDrive.csproj"
-dotnet build $proj -c $Configuration -p:Platform=x64
+if ($Package) {
+    dotnet publish $proj -c $Configuration -r win-x64 --self-contained true -p:Platform=x64 -p:WindowsAppSDKSelfContained=true
+} else {
+    dotnet build $proj -c $Configuration -p:Platform=x64
+}
 if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
@@ -66,7 +71,7 @@ if ($Package) {
     $stageDir = Join-Path $distDir "portable-stage"
     if (Test-Path $stageDir) { Remove-Item -Recurse -Force $stageDir }
     New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
-    Copy-Item -Path "$outDir\*" -Destination $stageDir -Recurse -Force
+    Copy-Item -Path "$publishDir\*" -Destination $stageDir -Recurse -Force
     $engineSrc = Join-Path $PSScriptRoot "RaDrive.WinUI\engine"
     if (Test-Path $engineSrc) {
         New-Item -ItemType Directory -Force -Path (Join-Path $stageDir "engine") | Out-Null
