@@ -4,14 +4,15 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="24,20,24,28">
-        <StackPanel Spacing="14" MaxWidth="900" HorizontalAlignment="Stretch">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="14" MaxWidth="900" HorizontalAlignment="Stretch" Padding="24,16,28,28">
             <!-- Header -->
             <StackPanel Spacing="4">
-                <TextBlock Text="About RaDrive" Style="{StaticResource PageTitleStyle}" />
+                <TextBlock Text="About RaDrive" Style="{ThemeResource TitleTextBlockStyle}" />
                 <TextBlock
                     Text="Application version, runtime environment, and storage engine details."
-                    Style="{StaticResource PageSubtitleStyle}" />
+                    Opacity="0.7"
+                    TextWrapping="Wrap" />
             </StackPanel>
 
             <!-- Hero Identity Card -->
