@@ -1,0 +1,21 @@
+# .NET / WinUI build artifacts
+bin/
+obj/
+dist/
+.vs/
+*.user
+*.suo
+*.cache
+*.log
+*.lnk
+
+# Bundled large engine binaries (keep locally in RaDrive.WinUI/engine/)
+RaDrive.WinUI/engine/*.exe
+RaDrive.WinUI/engine/*.msi
+
+# Editor & OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db

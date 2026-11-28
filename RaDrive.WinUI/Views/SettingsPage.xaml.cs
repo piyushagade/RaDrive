@@ -1,0 +1,245 @@
+using System.Diagnostics;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using RaDrive.Services;
+
+namespace RaDrive.Views;
+
+public sealed partial class SettingsPage : Page
+{
+    private readonly ToastController _toast;
+    private bool _loading = true;
+
+    public SettingsPage()
+    {
+        InitializeComponent();
+        _toast = new ToastController(ToastInfoBar);
+        Loaded += async (_, _) =>
+        {
+            LoadSettingsIntoUi();
+            await RefreshSystemHealthAsync();
+        };
+    }
+
+    private void LoadSettingsIntoUi()
+    {
+        _loading = true;
+        var s = App.Settings.Current;
+
+        ThemeCombo.SelectedIndex = s.Theme switch
+        {
+            "Dark" => 1,
+            "Light" => 2,
+            _ => 0
+        };
+
+        MinimizeToTrayToggle.IsOn = s.MinimizeToTray;
+        AutoStartToggle.IsOn = s.AutoStartOnBoot;
+
+        MountEngineCombo.SelectedIndex = s.MountEngine == "native_loopback" ? 1 : 0;
+        CacheDirBox.Text = s.CacheDirectory;
+        MaxCacheBox.Value = s.MaxCacheSizeGb;
+        DownloadLimitBox.Value = s.DownloadBandwidthLimitKbps;
+        UploadLimitBox.Value = s.UploadBandwidthLimitKbps;
+
+        RenderAccentPalette();
+        _loading = false;
+    }
+
+    private void RenderAccentPalette()
+    {
+        AccentPalettePanel.Children.Clear();
+        var current = App.Settings.Current.AccentColor;
+
+        foreach (var (name, key) in App.AccentPalette)
+        {
+            var isSelected = string.Equals(current, key, StringComparison.OrdinalIgnoreCase);
+            var isNeutral = string.Equals(key, "neutral", StringComparison.OrdinalIgnoreCase);
+
+            Windows.UI.Color swatchColor;
+            if (isNeutral)
+            {
+                swatchColor = Windows.UI.Color.FromArgb(255, 0x71, 0x71, 0x7A);
+            }
+            else
+            {
+                var clean = key.TrimStart('#');
+                swatchColor = Windows.UI.Color.FromArgb(
+                    255,
+                    byte.Parse(clean[..2], System.Globalization.NumberStyles.HexNumber),
+                    byte.Parse(clean[2..4], System.Globalization.NumberStyles.HexNumber),
+                    byte.Parse(clean[4..6], System.Globalization.NumberStyles.HexNumber));
+            }
+
+            var btn = new Button
+            {
+                Width = 28,
+                Height = 28,
+                Padding = new Thickness(0),
+                CornerRadius = new CornerRadius(14),
+                Background = new SolidColorBrush(swatchColor),
+                BorderThickness = new Thickness(isSelected ? 2 : 1),
+                BorderBrush = isSelected
+                    ? (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
+                    : (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+                Content = isSelected
+                    ? new FontIcon
+                    {
+                        Glyph = "\uE73E",
+                        FontSize = 12,
+                        Foreground = new SolidColorBrush(Windows.UI.Color.FromArgb(255, 255, 255, 255))
+                    }
+                    : null
+            };
+
+            ToolTipService.SetToolTip(btn, name);
+            AutomationProperties.SetName(btn, $"Accent color {name}");
+
+            btn.Click += (_, _) =>
+            {
+                App.Settings.Current.AccentColor = key;
+                App.Settings.Save();
+                App.ApplyAccentColor(key);
+                RenderAccentPalette();
+                _toast.Show("Accent Updated", $"Switched accent color to {name}.", InfoBarSeverity.Informational);
+            };
+
+            AccentPalettePanel.Children.Add(btn);
+        }
+    }
+
+    private async Task RefreshSystemHealthAsync()
+    {
+        var sys = await App.DriveEngine.GetSystemInfoAsync();
+        var successDot = (Brush)Application.Current.Resources["SuccessDotBrush"];
+        var warnDot = (Brush)Application.Current.Resources["WarningDotBrush"];
+        var dangerDot = (Brush)Application.Current.Resources["DangerDotBrush"];
+
+        if (sys.WinFspAvailable)
+        {
+            WinFspStatusDesc.Text = "WinFsp is installed and ready for high-performance virtual drive mounting.";
+            InstallDriverBtn.Content = "Installed";
+            InstallDriverBtn.IsEnabled = false;
+        }
+        else
+        {
+            WinFspStatusDesc.Text = sys.DriverInstallerAvailable
+                ? "WinFsp is not installed. Click Install WinFsp to run the bundled driver installer."
+                : "WinFsp is not installed and no bundled MSI was found. Install WinFsp from winfsp.dev.";
+            InstallDriverBtn.Content = "Install WinFsp";
+            InstallDriverBtn.IsEnabled = sys.DriverInstallerAvailable;
+        }
+
+        if (sys.EngineAvailable)
+        {
+            EngineStatusDesc.Text = $"Engine detected at {sys.EnginePath}";
+            EngineDot.Fill = successDot;
+            EnginePillLabel.Text = "Ready";
+        }
+        else
+        {
+            EngineStatusDesc.Text = "Bundled radrive-engine.exe / rclone was not found in the application directory or PATH.";
+            EngineDot.Fill = dangerDot;
+            EnginePillLabel.Text = "Missing";
+        }
+
+        DriverHealthBadge.Text = sys.WinFspAvailable && sys.EngineAvailable
+            ? "All Ready"
+            : sys.EngineAvailable
+                ? "Driver Needed"
+                : "Attention";
+
+        if (!sys.WinFspAvailable && !sys.EngineAvailable)
+            EngineDot.Fill = warnDot;
+    }
+
+    private void ThemeCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        if (ThemeCombo.SelectedItem is ComboBoxItem item && item.Tag is string theme)
+        {
+            App.Settings.Current.Theme = theme;
+            App.Settings.Save();
+            App.ApplyTheme(theme);
+            _toast.Show("Theme Updated", $"Switched appearance to {theme} theme.", InfoBarSeverity.Informational);
+        }
+    }
+
+    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    {
+        var s = App.Settings.Current;
+        if (ThemeCombo.SelectedItem is ComboBoxItem themeItem && themeItem.Tag is string theme)
+            s.Theme = theme;
+        if (MountEngineCombo.SelectedItem is ComboBoxItem engineItem && engineItem.Tag is string eng)
+            s.MountEngine = eng;
+
+        s.MinimizeToTray = MinimizeToTrayToggle.IsOn;
+        s.AutoStartOnBoot = AutoStartToggle.IsOn;
+        s.CacheDirectory = string.IsNullOrWhiteSpace(CacheDirBox.Text)
+            ? Path.Combine(App.Settings.AppDataDirectory, "Cache")
+            : CacheDirBox.Text.Trim();
+        s.MaxCacheSizeGb = double.IsNaN(MaxCacheBox.Value) ? 20 : Math.Max(1, (int)MaxCacheBox.Value);
+        s.DownloadBandwidthLimitKbps = double.IsNaN(DownloadLimitBox.Value) ? 0 : Math.Max(0, (int)DownloadLimitBox.Value);
+        s.UploadBandwidthLimitKbps = double.IsNaN(UploadLimitBox.Value) ? 0 : Math.Max(0, (int)UploadLimitBox.Value);
+
+        App.Settings.Save(s);
+        App.ApplyAccentColor(s.AccentColor);
+        App.ApplyTheme(s.Theme);
+        _toast.Show("Settings Saved", "Preferences persisted to %LocalAppData%\\RaDrive\\settings.json.", InfoBarSeverity.Success);
+    }
+
+    private async void InstallDriver_Click(object sender, RoutedEventArgs e)
+    {
+        InstallDriverBtn.IsEnabled = false;
+        InstallDriverBtn.Content = "Installing...";
+        var (ok, msg) = await App.DriveEngine.InstallWinFspDriverAsync();
+        await RefreshSystemHealthAsync();
+        _toast.Show(ok ? "WinFsp Installed" : "Installation Failed", msg, ok ? InfoBarSeverity.Success : InfoBarSeverity.Error);
+    }
+
+    private void OpenCacheFolder_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = string.IsNullOrWhiteSpace(CacheDirBox.Text) ? App.Settings.Current.CacheDirectory : CacheDirBox.Text.Trim();
+        try
+        {
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"\"{dir}\"", UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Could Not Open Folder", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private void PurgeCache_Click(object sender, RoutedEventArgs e)
+    {
+        var dir = string.IsNullOrWhiteSpace(CacheDirBox.Text) ? App.Settings.Current.CacheDirectory : CacheDirBox.Text.Trim();
+        try
+        {
+            if (Directory.Exists(dir))
+            {
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+                foreach (var sub in Directory.EnumerateDirectories(dir))
+                {
+                    try { Directory.Delete(sub, recursive: true); } catch { }
+                }
+            }
+            _toast.Show("Cache Purged", "Cleared unused VFS cache files.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Cache Purge Warning", ex.Message, InfoBarSeverity.Warning);
+        }
+    }
+
+    private async void Refresh_Click(object sender, RoutedEventArgs e)
+    {
+        await RefreshSystemHealthAsync();
+        _toast.Show("Refreshed", "Driver and storage engine status updated.", InfoBarSeverity.Informational);
+    }
+}

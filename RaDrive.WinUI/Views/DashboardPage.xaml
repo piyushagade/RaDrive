@@ -1,0 +1,328 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="RaDrive.Views.DashboardPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="20" HorizontalAlignment="Stretch" Padding="24,16,28,24">
+
+                <!-- Page Header Row -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Dashboard" Style="{ThemeResource TitleTextBlockStyle}" />
+                        <TextBlock
+                            Text="Mount cloud storage, S3 buckets, NAS shares, and local folders as native Windows drive letters."
+                            Opacity="0.7"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button
+                            Style="{ThemeResource AccentButtonStyle}"
+                            CornerRadius="6"
+                            Padding="14,6"
+                            MinHeight="32"
+                            Click="AddDrive_Click">
+                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                <TextBlock Text="Add Drive" FontSize="13" FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Button>
+                        <Button
+                            Style="{ThemeResource AccentButtonStyle}"
+                            CornerRadius="12"
+                            Padding="10,5"
+                            MinHeight="26"
+                            Height="32"
+                            BorderThickness="0"
+                            ToolTipService.ToolTip="Refresh drive states and system status"
+                            AutomationProperties.Name="Refresh drives"
+                            Click="Refresh_Click">
+                            <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Persistent System Warning (separate from transient action toasts) -->
+                <InfoBar
+                    x:Name="SystemWarningBar"
+                    IsOpen="False"
+                    IsClosable="False"
+                    Severity="Warning"
+                    Title="WinFsp Virtual Disk Driver Not Detected"
+                    Message="Install WinFsp from Settings to mount SFTP, WebDAV, FTP, and S3 cloud drives. Local folder mounts still work via Windows subst.">
+                    <InfoBar.ActionButton>
+                        <Button Content="Open Settings" Click="OpenSettings_Click" />
+                    </InfoBar.ActionButton>
+                </InfoBar>
+
+                <!-- Unified Detailed Status Card -->
+                <Border
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    Padding="20,18">
+                    <StackPanel Spacing="18">
+
+                        <!-- Top Row -->
+                        <Grid ColumnSpacing="14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border
+                                x:Name="StatusIconBadge"
+                                Width="40"
+                                Height="40"
+                                CornerRadius="8"
+                                Background="{StaticResource BrandAccentSubtleBrush}"
+                                VerticalAlignment="Center">
+                                <FontIcon
+                                    x:Name="StatusIconGlyph"
+                                    Glyph="&#xEDA2;"
+                                    FontSize="18"
+                                    Foreground="{StaticResource BrandAccentBrush}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock
+                                    x:Name="StatusHeadlineText"
+                                    Text="Ready — 0 drives configured"
+                                    FontSize="16"
+                                    FontWeight="SemiBold"
+                                    TextTrimming="CharacterEllipsis" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Ellipse x:Name="TopEngineDot" Width="8" Height="8" Fill="{StaticResource SuccessDotBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TopEngineLabel" Text="Engine ready" FontSize="12" Opacity="0.7" />
+                                    </StackPanel>
+                                    <TextBlock Text="•" FontSize="12" Opacity="0.45" />
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Ellipse x:Name="TopWinFspDot" Width="8" Height="8" Fill="{StaticResource WarningDotBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TopWinFspLabel" Text="WinFsp checking..." FontSize="12" Opacity="0.7" />
+                                    </StackPanel>
+                                    <TextBlock Text="•" FontSize="12" Opacity="0.45" />
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <Ellipse x:Name="TopWebClientDot" Width="8" Height="8" Fill="{StaticResource MutedPillBrush}" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="TopWebClientLabel" Text="WebClient" FontSize="12" Opacity="0.7" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button x:Name="MountAllBtn" Padding="12,6" Click="MountAll_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE768;" FontSize="11" />
+                                        <TextBlock Text="Mount All" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="UnmountAllBtn" Padding="12,6" Click="UnmountAll_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE71A;" FontSize="11" />
+                                        <TextBlock Text="Unmount All" FontSize="12" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <!-- Middle Row: Key Metrics Strip -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Spacing="3" Padding="4,0,16,0">
+                                <TextBlock Text="MOUNTED DRIVES" FontSize="11" Opacity="0.65" CharacterSpacing="40" />
+                                <TextBlock x:Name="MetricMountedValue" Text="0 / 0" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock x:Name="MetricMountedSub" Text="No active letters" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Border Grid.Column="1" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+
+                            <StackPanel Grid.Column="2" Spacing="3" Padding="16,0">
+                                <TextBlock Text="ALLOCATED STORAGE" FontSize="11" Opacity="0.65" CharacterSpacing="40" />
+                                <TextBlock x:Name="MetricStorageValue" Text="0 B" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock x:Name="MetricStorageSub" Text="Across mounted volumes" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Border Grid.Column="3" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+
+                            <StackPanel Grid.Column="4" Spacing="3" Padding="16,0">
+                                <TextBlock Text="CACHE QUOTA" FontSize="11" Opacity="0.65" CharacterSpacing="40" />
+                                <TextBlock x:Name="MetricCacheValue" Text="20 GB" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock x:Name="MetricCacheSub" Text="VFS full-cache mode" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+
+                            <Border Grid.Column="5" Width="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" Margin="0,4" />
+
+                            <StackPanel Grid.Column="6" Spacing="3" Padding="16,0,4,0">
+                                <TextBlock Text="FREE LETTERS" FontSize="11" Opacity="0.65" CharacterSpacing="40" />
+                                <TextBlock x:Name="MetricLettersValue" Text="—" FontSize="24" FontWeight="SemiBold" />
+                                <TextBlock x:Name="MetricLettersSub" Text="Available Windows letters" FontSize="12" Opacity="0.65" TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- Bottom Row: Compact Inline Status Pills -->
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border Background="{StaticResource MutedPillBrush}" CornerRadius="12" Padding="10,4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse x:Name="PillEngineDot" Width="8" Height="8" Fill="{StaticResource SuccessDotBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="PillEngineText" Text="RaDrive Engine" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource MutedPillBrush}" CornerRadius="12" Padding="10,4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse x:Name="PillWinFspDot" Width="8" Height="8" Fill="{StaticResource WarningDotBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="PillWinFspText" Text="WinFsp Driver" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                            <Border Background="{StaticResource MutedPillBrush}" CornerRadius="12" Padding="10,4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse x:Name="PillThrottleDot" Width="8" Height="8" Fill="{StaticResource SuccessDotBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="PillThrottleText" Text="Bandwidth: Unlimited" FontSize="12" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Configured Drives Content Card with Dedicated Header Band -->
+                <Border
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <StackPanel>
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="7,7,0,0"
+                            Padding="16,11">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xEDA2;" FontSize="14" />
+                                    <TextBlock Text="Configured Drives" FontSize="14" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Background="{StaticResource MutedPillBrush}"
+                                    CornerRadius="10"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center">
+                                    <TextBlock x:Name="DriveCountBadge" Text="0 drives" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- Card Body -->
+                        <StackPanel x:Name="DrivesListPanel" Padding="16,12,16,14" Spacing="8" />
+
+                        <!-- Empty State with 1-Click Quick-Connect Chips -->
+                        <StackPanel
+                            x:Name="EmptyStatePanel"
+                            Padding="24,36"
+                            Spacing="12"
+                            HorizontalAlignment="Center"
+                            Visibility="Collapsed">
+                            <Border
+                                Width="52"
+                                Height="52"
+                                CornerRadius="12"
+                                Background="{StaticResource BrandAccentSubtleBrush}"
+                                HorizontalAlignment="Center">
+                                <FontIcon
+                                    Glyph="&#xE753;"
+                                    FontSize="24"
+                                    Foreground="{StaticResource BrandAccentBrush}"
+                                    HorizontalAlignment="Center"
+                                    VerticalAlignment="Center" />
+                            </Border>
+                            <TextBlock Text="No drives configured yet" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock
+                                Text="Mount Google Drive, S3 buckets, SFTP servers, WebDAV shares, or local directories directly as native Windows drive letters."
+                                Opacity="0.65"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center"
+                                MaxWidth="440" />
+                            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,4,0,0">
+                                <Button Tag="sftp" Padding="10,5" CornerRadius="14" FontSize="12" Click="QuickAddProvider_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE756;" FontSize="12" />
+                                        <TextBlock Text="SFTP (SSH)" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Tag="webdav" Padding="10,5" CornerRadius="14" FontSize="12" Click="QuickAddProvider_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE774;" FontSize="12" />
+                                        <TextBlock Text="WebDAV" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Tag="s3" Padding="10,5" CornerRadius="14" FontSize="12" Click="QuickAddProvider_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE968;" FontSize="12" />
+                                        <TextBlock Text="AWS S3" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Tag="local_disk" Padding="10,5" CornerRadius="14" FontSize="12" Click="QuickAddProvider_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <FontIcon Glyph="&#xE8B7;" FontSize="12" />
+                                        <TextBlock Text="Local Folder" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <Button
+                                Style="{ThemeResource AccentButtonStyle}"
+                                CornerRadius="6"
+                                Padding="16,7"
+                                Margin="0,4,0,0"
+                                HorizontalAlignment="Center"
+                                Click="AddDrive_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <FontIcon Glyph="&#xE710;" FontSize="12" />
+                                    <TextBlock Text="Add Your First Drive" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Floating Bottom-Right Toast -->
+        <Border
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="24,0,28,20"
+            MaxWidth="440"
+            CornerRadius="4"
+            Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}">
+            <InfoBar x:Name="ToastInfoBar" IsOpen="False" />
+        </Border>
+    </Grid>
+</Page>

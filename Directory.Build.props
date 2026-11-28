@@ -1,0 +1,15 @@
+<Project>
+  <PropertyGroup>
+    <Version>2.1.0</Version>
+    <AssemblyVersion>2.1.0.0</AssemblyVersion>
+    <FileVersion>2.1.0.0</FileVersion>
+    <InformationalVersion>2.1.0</InformationalVersion>
+    <Authors>RaDrive</Authors>
+    <Product>RaDrive</Product>
+    <Company>RaDrive</Company>
+    <Description>Native Windows 11 cloud storage gateway that mounts cloud drives, object storage, and NAS protocols as local Windows drive letters.</Description>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

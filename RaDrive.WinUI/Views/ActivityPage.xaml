@@ -1,0 +1,143 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Page
+    x:Class="RaDrive.Views.ActivityPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="20" HorizontalAlignment="Stretch" Padding="24,16,28,24">
+
+                <!-- Page Header Row -->
+                <Grid ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Spacing="4" VerticalAlignment="Center">
+                        <TextBlock Text="Activity &amp; File Locks" Style="{ThemeResource TitleTextBlockStyle}" />
+                        <TextBlock
+                            Text="Monitor active Office &amp; LibreOffice file locks across mounted drives and inspect recent mount events."
+                            Opacity="0.7"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button MinHeight="32" Padding="12,6" Content="Clear Log" Click="ClearLog_Click" />
+                        <Button
+                            Style="{ThemeResource AccentButtonStyle}"
+                            CornerRadius="12"
+                            Padding="10,5"
+                            MinHeight="26"
+                            Height="32"
+                            BorderThickness="0"
+                            ToolTipService.ToolTip="Rescan file locks and refresh activity log"
+                            AutomationProperties.Name="Refresh activity"
+                            Click="Refresh_Click">
+                            <FontIcon Glyph="&#xE72C;" FontSize="13" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Office / LibreOffice File Locks Card -->
+                <Border
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <StackPanel>
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="7,7,0,0"
+                            Padding="16,11">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE72E;" FontSize="14" />
+                                    <TextBlock Text="Active File Locks (Office &amp; LibreOffice)" FontSize="14" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Background="{StaticResource MutedPillBrush}"
+                                    CornerRadius="10"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center">
+                                    <TextBlock x:Name="LocksCountBadge" Text="0 locks" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel x:Name="LocksListPanel" Padding="16,12,16,14" Spacing="8" />
+                        <TextBlock
+                            x:Name="NoLocksText"
+                            Text="No active Office or LibreOffice lock files (~$*) detected on mounted drives."
+                            Opacity="0.65"
+                            Padding="16,18"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Mount & Engine Event Log Card -->
+                <Border
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <StackPanel>
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="7,7,0,0"
+                            Padding="16,11">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE916;" FontSize="14" />
+                                    <TextBlock Text="Mount &amp; Gateway Event Log" FontSize="14" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Background="{StaticResource MutedPillBrush}"
+                                    CornerRadius="10"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center">
+                                    <TextBlock x:Name="EventsCountBadge" Text="0 events" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel x:Name="EventsListPanel" Padding="16,12,16,14" Spacing="8" />
+                        <TextBlock
+                            x:Name="NoEventsText"
+                            Text="No gateway events recorded in this session."
+                            Opacity="0.65"
+                            Padding="16,18"
+                            Visibility="Collapsed" />
+                    </StackPanel>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Floating Bottom-Right Toast -->
+        <Border
+            HorizontalAlignment="Right"
+            VerticalAlignment="Bottom"
+            Margin="24,0,28,20"
+            MaxWidth="440"
+            CornerRadius="4"
+            Background="{ThemeResource SolidBackgroundFillColorTertiaryBrush}">
+            <InfoBar x:Name="ToastInfoBar" IsOpen="False" />
+        </Border>
+    </Grid>
+</Page>
