@@ -64,6 +64,54 @@ public sealed class DriveConfig
     [JsonPropertyName("clientSecret")]
     public string? ClientSecret { get; set; }
 
+    [JsonPropertyName("sshKeyFile")]
+    public string? SshKeyFile { get; set; }
+
+    [JsonPropertyName("sshKeyPassphrase")]
+    public string? SshKeyPassphrase { get; set; }
+
+    [JsonPropertyName("vfsCacheMode")]
+    public string? VfsCacheMode { get; set; }
+
+    [JsonPropertyName("dirCacheTime")]
+    public string? DirCacheTime { get; set; }
+
+    [JsonPropertyName("vfsReadAhead")]
+    public string? VfsReadAhead { get; set; }
+
+    [JsonPropertyName("customMountFlags")]
+    public string? CustomMountFlags { get; set; }
+
+    [JsonPropertyName("enableCrypt")]
+    public bool EnableCrypt { get; set; }
+
+    [JsonPropertyName("cryptPassword")]
+    public string? CryptPassword { get; set; }
+
+    [JsonPropertyName("cryptPassword2")]
+    public string? CryptPassword2 { get; set; }
+
+    [JsonPropertyName("cryptFilenameEncryption")]
+    public string? CryptFilenameEncryption { get; set; }
+
+    [JsonPropertyName("ignoreSslErrors")]
+    public bool IgnoreSslErrors { get; set; }
+
+    [JsonPropertyName("ftpTlsMode")]
+    public string? FtpTlsMode { get; set; } // "none", "explicit", "implicit"
+
+    [JsonPropertyName("ftpDisableEpsv")]
+    public bool FtpDisableEpsv { get; set; }
+
+    [JsonPropertyName("useTrash")]
+    public bool UseTrash { get; set; } = true;
+
+    [JsonPropertyName("proxyUrl")]
+    public string? ProxyUrl { get; set; }
+
+    [JsonPropertyName("smbDomain")]
+    public string? SmbDomain { get; set; }
+
     public DriveConfig Clone() => new()
     {
         Provider = Provider,
@@ -82,7 +130,23 @@ public sealed class DriveConfig
         DriveType = DriveType,
         TeamDriveId = TeamDriveId,
         ClientId = ClientId,
-        ClientSecret = ClientSecret
+        ClientSecret = ClientSecret,
+        SshKeyFile = SshKeyFile,
+        SshKeyPassphrase = SshKeyPassphrase,
+        VfsCacheMode = VfsCacheMode,
+        DirCacheTime = DirCacheTime,
+        VfsReadAhead = VfsReadAhead,
+        CustomMountFlags = CustomMountFlags,
+        EnableCrypt = EnableCrypt,
+        CryptPassword = CryptPassword,
+        CryptPassword2 = CryptPassword2,
+        CryptFilenameEncryption = CryptFilenameEncryption,
+        IgnoreSslErrors = IgnoreSslErrors,
+        FtpTlsMode = FtpTlsMode,
+        FtpDisableEpsv = FtpDisableEpsv,
+        UseTrash = UseTrash,
+        ProxyUrl = ProxyUrl,
+        SmbDomain = SmbDomain
     };
 }
 
@@ -158,6 +222,38 @@ public sealed class DriveItem
 
     [JsonPropertyName("lastMountedAt")]
     public long? LastMountedAt { get; set; }
+
+    [JsonPropertyName("customIconPath")]
+    public string? CustomIconPath { get; set; }
+
+    [JsonPropertyName("mountAsNetworkDrive")]
+    public bool MountAsNetworkDrive { get; set; }
+
+    [JsonPropertyName("mountFolderPath")]
+    public string? MountFolderPath { get; set; }
+
+    public bool IsFolderMount => !string.IsNullOrWhiteSpace(MountFolderPath);
+    public string MountTargetDisplay => IsFolderMount ? MountFolderPath! : $"{Letter.ToUpperInvariant()}:\\";
+}
+
+public sealed class LiveTransferItem
+{
+    public string DriveId { get; init; } = string.Empty;
+    public string DriveLetter { get; init; } = string.Empty;
+    public string DriveName { get; init; } = string.Empty;
+    public string FileName { get; init; } = string.Empty;
+    public ulong BytesTransferred { get; init; }
+    public ulong TotalBytes { get; init; }
+    public double SpeedBps { get; init; }
+    public double Percent { get; init; }
+}
+
+public sealed class LiveTelemetrySnapshot
+{
+    public ulong TotalSpeedBps { get; init; }
+    public ulong TotalCacheUsedBytes { get; init; }
+    public List<LiveTransferItem> ActiveTransfers { get; init; } = new();
+    public Dictionary<string, (ulong SpeedBps, ulong CacheBytes, int ActiveCount)> PerDrive { get; init; } = new();
 }
 
 public sealed class AppSettings
@@ -207,6 +303,27 @@ public sealed class AppSettings
 
     [JsonPropertyName("mountEngine")]
     public string MountEngine { get; set; } = "radrive_vfs";
+
+    [JsonPropertyName("proxyUrl")]
+    public string? ProxyUrl { get; set; }
+
+    [JsonPropertyName("bandwidthScheduleEnabled")]
+    public bool BandwidthScheduleEnabled { get; set; }
+
+    [JsonPropertyName("bandwidthScheduleStartHour")]
+    public int BandwidthScheduleStartHour { get; set; } = 9;
+
+    [JsonPropertyName("bandwidthScheduleEndHour")]
+    public int BandwidthScheduleEndHour { get; set; } = 18;
+
+    [JsonPropertyName("scheduledDownloadLimitKbps")]
+    public int ScheduledDownloadLimitKbps { get; set; } = 5120;
+
+    [JsonPropertyName("scheduledUploadLimitKbps")]
+    public int ScheduledUploadLimitKbps { get; set; } = 2048;
+
+    [JsonPropertyName("explorerContextMenuEnabled")]
+    public bool ExplorerContextMenuEnabled { get; set; }
 }
 
 public sealed class SystemInfo

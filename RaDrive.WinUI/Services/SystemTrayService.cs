@@ -6,6 +6,9 @@ public sealed class SystemTrayService : IDisposable
 {
     private const int WmUser = 0x0400;
     private const int WmTrayIcon = WmUser + 42;
+    private const int WmPowerBroadcast = 0x0218;
+    private const int PbtApmResumeSuspend = 0x0007;
+    private const int PbtApmResumeAutomatic = 0x0012;
     private const int WmLButtonUp = 0x0202;
     private const int WmLButtonDblClk = 0x0203;
     private const int WmRButtonUp = 0x0205;
@@ -30,6 +33,7 @@ public sealed class SystemTrayService : IDisposable
 
     public event Action? LeftClicked;
     public event Action<int, int>? RightClicked;
+    public event Action? SystemResumed;
 
     public SystemTrayService(string iconPath, string tooltip)
     {
@@ -90,6 +94,14 @@ public sealed class SystemTrayService : IDisposable
             {
                 GetCursorPos(out var pt);
                 RightClicked?.Invoke(pt.X, pt.Y);
+            }
+        }
+        if (msg == WmPowerBroadcast)
+        {
+            var evt = wParam.ToInt32();
+            if (evt is PbtApmResumeSuspend or PbtApmResumeAutomatic)
+            {
+                SystemResumed?.Invoke();
             }
         }
         return DefWindowProcW(hWnd, msg, wParam, lParam);

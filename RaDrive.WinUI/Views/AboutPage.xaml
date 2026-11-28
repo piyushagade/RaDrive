@@ -50,7 +50,7 @@
                                 CornerRadius="6"
                                 Padding="8,2"
                                 VerticalAlignment="Center">
-                                <TextBlock x:Name="VersionText" Text="v2.1.0" FontSize="12" FontWeight="SemiBold" Opacity="0.85" />
+                                <TextBlock x:Name="VersionText" Text="v2.3.1" FontSize="12" FontWeight="SemiBold" Opacity="0.85" />
                             </Border>
                         </StackPanel>
                         <TextBlock
@@ -99,7 +99,7 @@
                         </Grid.RowDefinitions>
 
                         <TextBlock Grid.Row="0" Grid.Column="0" Text="App Version" FontSize="13" Opacity="0.65" />
-                        <TextBlock x:Name="DetailedVersionText" Grid.Row="0" Grid.Column="1" Text="2.1.0" FontSize="13" IsTextSelectionEnabled="True" />
+                        <TextBlock x:Name="DetailedVersionText" Grid.Row="0" Grid.Column="1" Text="2.3.1" FontSize="13" IsTextSelectionEnabled="True" />
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Text="Platform" FontSize="13" Opacity="0.65" />
                         <TextBlock x:Name="PlatformText" Grid.Row="1" Grid.Column="1" Text=".NET 8 · WinUI 3 (Windows App SDK)" FontSize="13" />

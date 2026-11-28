@@ -16,10 +16,38 @@ public sealed partial class WhatsNewPage : Page
     private static readonly ReleaseNotesEntry[] Releases =
     [
         new(
-            Version: "v2.1.0",
+            Version: "v2.3.1",
             Date: "Current Release",
-            Headline: "All 25 Storage Providers, OAuth2 Browser Sign-In & Fluent Redesign",
+            Headline: "Folder Mounts, Remote Browser, Proxy & Bandwidth Schedules, Explorer Menu & 31 Providers",
             IsLatest: true,
+            Highlights:
+            [
+                "Added Mount to Local Folder (NTFS Mount Point) so remote drives can mount directly into a folder path without consuming a Windows drive letter.",
+                "Added an interactive Remote Folder Browser (Browse...) inside Add / Edit Drive to navigate remote directories before saving.",
+                "Added Global and Per-Drive HTTP/HTTPS/SOCKS5 Proxy support, Ignore Self-Signed SSL Certificates, FTP Explicit/Implicit TLS & EPSV options, and Cloud Trash toggle.",
+                "Added Time-of-Day Bandwidth Scheduling in Settings applied live to running mounts via rclone RC without disconnecting.",
+                "Added a per-user File Explorer Context Menu (Force Refresh from Cloud, Copy Cloud Share Link, Open RaDrive) requiring zero admin elevation.",
+                "Added Dashboard drive filter/search (Ctrl+F), keyboard shortcuts (Ctrl+N, F5), persistent audit.log export, and 6 new storage providers: SMB/CIFS, Google Photos, Koofr, STRATO HiDrive, Linode Object Storage, and Oracle Cloud S3."
+            ]),
+        new(
+            Version: "v2.2.0",
+            Date: "Previous Release",
+            Headline: "Zero-Knowledge Encryption, Live RC Telemetry, Custom Icons & Profile Backup",
+            IsLatest: false,
+            Highlights:
+            [
+                "Added optional Zero-Knowledge Encryption (rclone crypt) with password, salt, and filename encryption modes, plus per-user Windows DPAPI protection for saved credentials in drives.json.",
+                "Added real-time rclone RC API telemetry displaying live file transfers with progress bars, throughput speeds (MB/s), and VFS cache usage on Dashboard and Activity.",
+                "Added automatic drive reconnection on app startup, wake-from-sleep (WM_POWERBROADCAST), and network recovery for auto-mount drives.",
+                "Added SSH private key authentication (.pem / OpenSSH + optional passphrase), Network Drive vs. Local Fixed Disk mount mode, and per-drive VFS tuning (cache mode, dir-cache TTL, read-ahead, custom flags).",
+                "Added custom Windows Explorer drive icons (.ico, .png, or 6 built-in presets: Cloud, NAS, Vault, Media, Work, Dev) applied via per-user registry with zero admin prompts.",
+                "Added per-drive quick actions in the system tray flyout, live engine log viewer with Copy Diagnostics in Drive Details, and JSON Export / Import for drive profiles in Settings."
+            ]),
+        new(
+            Version: "v2.1.0",
+            Date: "Previous Release",
+            Headline: "All 25 Storage Providers, OAuth2 Browser Sign-In & Fluent Redesign",
+            IsLatest: false,
             Highlights:
             [
                 "Implemented all remaining cloud, enterprise, and object storage providers: Google Drive, OneDrive, Dropbox, Box, Box Business, pCloud, Google Workspace, Microsoft 365, SharePoint, Azure Blob Storage, MEGA, Yandex Disk, Wasabi, and DigitalOcean Spaces.",

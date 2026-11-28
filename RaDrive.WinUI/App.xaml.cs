@@ -23,16 +23,24 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        var cmdArgs = Environment.GetCommandLineArgs();
+        string? shellPayload = null;
+        if (cmdArgs.Length >= 4 && string.Equals(cmdArgs[1], "--shell-action", StringComparison.OrdinalIgnoreCase))
+        {
+            shellPayload = $"{cmdArgs[2]}|{cmdArgs[3]}";
+        }
+
         _singleInstanceMutex = new Mutex(true, MutexName, out var createdNew);
         if (!createdNew)
         {
-            SignalExistingInstance();
+            SignalExistingInstance(shellPayload);
             Exit();
             return;
         }
 
         Settings = new SettingsService();
         DriveEngine = new DriveEngineService(Settings);
+        ExplorerContextMenuService.SetEnabled(Settings.Current.ExplorerContextMenuEnabled);
 
         MainWin = new MainWindow();
         ApplyAccentColor(Settings.Current.AccentColor, refreshVisualTree: false);
@@ -213,7 +221,18 @@ public partial class App : Application
                 {
                     using var server = new NamedPipeServerStream(PipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
                     await server.WaitForConnectionAsync(token);
-                    MainWin?.DispatcherQueue.TryEnqueue(() => MainWin.RestoreAndFocusFromTray());
+                    using var reader = new StreamReader(server);
+                    var msg = await reader.ReadToEndAsync(token);
+
+                    if (!string.IsNullOrWhiteSpace(msg) && msg.Contains('|'))
+                    {
+                        var parts = msg.Split('|', 2);
+                        _ = HandleShellActionAsync(parts[0], parts[1]);
+                    }
+                    else
+                    {
+                        MainWin?.DispatcherQueue.TryEnqueue(() => MainWin.RestoreAndFocusFromTray());
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -227,14 +246,35 @@ public partial class App : Application
         }, token);
     }
 
-    private static void SignalExistingInstance()
+    private static async Task HandleShellActionAsync(string action, string path)
+    {
+        if (string.Equals(action, "refresh", StringComparison.OrdinalIgnoreCase))
+        {
+            await DriveEngine.ForceRefreshMountPathAsync(path);
+        }
+        else if (string.Equals(action, "link", StringComparison.OrdinalIgnoreCase))
+        {
+            var (ok, url, _) = await DriveEngine.GetShareLinkForPathAsync(path);
+            if (ok && !string.IsNullOrWhiteSpace(url))
+            {
+                MainWin?.DispatcherQueue.TryEnqueue(() =>
+                {
+                    var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
+                    dp.SetText(url);
+                    Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
+                });
+            }
+        }
+    }
+
+    private static void SignalExistingInstance(string? payload = null)
     {
         try
         {
             using var client = new NamedPipeClientStream(".", PipeName, PipeDirection.Out);
-            client.Connect(1000);
-            client.WriteByte(1);
-            client.Flush();
+            client.Connect(1200);
+            using var writer = new StreamWriter(client) { AutoFlush = true };
+            writer.Write(payload ?? "ACTIVATE");
         }
         catch { }
     }

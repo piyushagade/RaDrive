@@ -14,6 +14,9 @@ public sealed class SettingsService
 
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AppRunValueName = "RaDrive";
+    private readonly object _saveLock = new();
+    private CancellationTokenSource? _deferredSaveCts;
+    private bool? _lastAppliedAutoStart;
 
     public string AppDataDirectory { get; }
     public string SettingsPath { get; }
@@ -63,6 +66,31 @@ public sealed class SettingsService
         };
     }
 
+    public void ScheduleDeferredSave(int delayMs = 400)
+    {
+        CancellationToken token;
+        lock (_saveLock)
+        {
+            _deferredSaveCts?.Cancel();
+            _deferredSaveCts?.Dispose();
+            _deferredSaveCts = new CancellationTokenSource();
+            token = _deferredSaveCts.Token;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(delayMs, token);
+                if (!token.IsCancellationRequested)
+                {
+                    Save(notify: false);
+                }
+            }
+            catch (TaskCanceledException) { }
+        }, token);
+    }
+
     public void Save(AppSettings? updated = null, bool notify = true)
     {
         if (updated is not null)
@@ -72,10 +100,18 @@ public sealed class SettingsService
 
         try
         {
-            Directory.CreateDirectory(AppDataDirectory);
-            var json = JsonSerializer.Serialize(Current, JsonOptions);
-            File.WriteAllText(SettingsPath, json);
-            ApplyAutoStart(Current.AutoStartOnBoot);
+            lock (_saveLock)
+            {
+                Directory.CreateDirectory(AppDataDirectory);
+                var json = JsonSerializer.Serialize(Current, JsonOptions);
+                File.WriteAllText(SettingsPath, json);
+
+                if (_lastAppliedAutoStart != Current.AutoStartOnBoot)
+                {
+                    ApplyAutoStart(Current.AutoStartOnBoot);
+                    _lastAppliedAutoStart = Current.AutoStartOnBoot;
+                }
+            }
         }
         catch
         {

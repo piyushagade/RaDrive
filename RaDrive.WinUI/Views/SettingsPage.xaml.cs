@@ -4,6 +4,8 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using RaDrive.Services;
+using Windows.Storage.Pickers;
+using WinRT.Interop;
 
 namespace RaDrive.Views;
 
@@ -37,12 +39,19 @@ public sealed partial class SettingsPage : Page
 
         MinimizeToTrayToggle.IsOn = s.MinimizeToTray;
         AutoStartToggle.IsOn = s.AutoStartOnBoot;
+        ContextMenuToggle.IsOn = s.ExplorerContextMenuEnabled;
 
         MountEngineCombo.SelectedIndex = s.MountEngine == "native_loopback" ? 1 : 0;
         CacheDirBox.Text = s.CacheDirectory;
         MaxCacheBox.Value = s.MaxCacheSizeGb;
         DownloadLimitBox.Value = s.DownloadBandwidthLimitKbps;
         UploadLimitBox.Value = s.UploadBandwidthLimitKbps;
+        ProxyUrlBox.Text = s.ProxyUrl ?? string.Empty;
+        BwScheduleToggle.IsOn = s.BandwidthScheduleEnabled;
+        ScheduleStartHourBox.Value = s.BandwidthScheduleStartHour;
+        ScheduleEndHourBox.Value = s.BandwidthScheduleEndHour;
+        ScheduledDlBox.Value = s.ScheduledDownloadLimitKbps;
+        ScheduledUlBox.Value = s.ScheduledUploadLimitKbps;
 
         RenderAccentPalette();
         _loading = false;
@@ -110,9 +119,9 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private async Task RefreshSystemHealthAsync()
+    private async Task RefreshSystemHealthAsync(bool forceRefresh = false)
     {
-        var sys = await App.DriveEngine.GetSystemInfoAsync();
+        var sys = await App.DriveEngine.GetSystemInfoAsync(forceRefresh);
         var successDot = (Brush)Application.Current.Resources["SuccessDotBrush"];
         var warnDot = (Brush)Application.Current.Resources["WarningDotBrush"];
         var dangerDot = (Brush)Application.Current.Resources["DangerDotBrush"];
@@ -167,7 +176,7 @@ public sealed partial class SettingsPage : Page
         }
     }
 
-    private void SaveSettings_Click(object sender, RoutedEventArgs e)
+    private async void SaveSettings_Click(object sender, RoutedEventArgs e)
     {
         var s = App.Settings.Current;
         if (ThemeCombo.SelectedItem is ComboBoxItem themeItem && themeItem.Tag is string theme)
@@ -177,17 +186,26 @@ public sealed partial class SettingsPage : Page
 
         s.MinimizeToTray = MinimizeToTrayToggle.IsOn;
         s.AutoStartOnBoot = AutoStartToggle.IsOn;
+        s.ExplorerContextMenuEnabled = ContextMenuToggle.IsOn;
         s.CacheDirectory = string.IsNullOrWhiteSpace(CacheDirBox.Text)
             ? Path.Combine(App.Settings.AppDataDirectory, "Cache")
             : CacheDirBox.Text.Trim();
         s.MaxCacheSizeGb = double.IsNaN(MaxCacheBox.Value) ? 20 : Math.Max(1, (int)MaxCacheBox.Value);
         s.DownloadBandwidthLimitKbps = double.IsNaN(DownloadLimitBox.Value) ? 0 : Math.Max(0, (int)DownloadLimitBox.Value);
         s.UploadBandwidthLimitKbps = double.IsNaN(UploadLimitBox.Value) ? 0 : Math.Max(0, (int)UploadLimitBox.Value);
+        s.ProxyUrl = string.IsNullOrWhiteSpace(ProxyUrlBox.Text) ? null : ProxyUrlBox.Text.Trim();
+        s.BandwidthScheduleEnabled = BwScheduleToggle.IsOn;
+        s.BandwidthScheduleStartHour = double.IsNaN(ScheduleStartHourBox.Value) ? 9 : Math.Clamp((int)ScheduleStartHourBox.Value, 0, 23);
+        s.BandwidthScheduleEndHour = double.IsNaN(ScheduleEndHourBox.Value) ? 18 : Math.Clamp((int)ScheduleEndHourBox.Value, 0, 23);
+        s.ScheduledDownloadLimitKbps = double.IsNaN(ScheduledDlBox.Value) ? 0 : Math.Max(0, (int)ScheduledDlBox.Value);
+        s.ScheduledUploadLimitKbps = double.IsNaN(ScheduledUlBox.Value) ? 0 : Math.Max(0, (int)ScheduledUlBox.Value);
 
         App.Settings.Save(s);
+        ExplorerContextMenuService.SetEnabled(s.ExplorerContextMenuEnabled);
         App.ApplyAccentColor(s.AccentColor);
         App.ApplyTheme(s.Theme);
-        _toast.Show("Settings Saved", "Preferences persisted to %LocalAppData%\\RaDrive\\settings.json.", InfoBarSeverity.Success);
+        await App.DriveEngine.ApplyBandwidthLimitsToRunningMountsAsync();
+        _toast.Show("Settings Saved", "Preferences persisted and applied to active mounts.", InfoBarSeverity.Success);
     }
 
     private async void InstallDriver_Click(object sender, RoutedEventArgs e)
@@ -237,9 +255,65 @@ public sealed partial class SettingsPage : Page
         }
     }
 
+    private async void ExportProfiles_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.MainWin is null) return;
+        try
+        {
+            var picker = new FileSavePicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary,
+                SuggestedFileName = $"radrive-profiles-{DateTime.Now:yyyyMMdd}"
+            };
+            picker.FileTypeChoices.Add("RaDrive Profile JSON", new List<string> { ".json" });
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWin));
+
+            var file = await picker.PickSaveFileAsync();
+            if (file is null) return;
+
+            var includeSecrets = IncludeSecretsCheck.IsChecked ?? false;
+            var count = await App.DriveEngine.ExportProfilesAsync(file.Path, includeSecrets);
+            _toast.Show(
+                "Profiles Exported",
+                $"Exported {count} drive(s) to {file.Name}{(includeSecrets ? " (including secrets)" : " (secrets stripped)")}.",
+                InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Export Failed", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
+    private async void ImportProfiles_Click(object sender, RoutedEventArgs e)
+    {
+        if (App.MainWin is null) return;
+        try
+        {
+            var picker = new FileOpenPicker
+            {
+                SuggestedStartLocation = PickerLocationId.DocumentsLibrary
+            };
+            picker.FileTypeFilter.Add(".json");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWin));
+
+            var file = await picker.PickSingleFileAsync();
+            if (file is null) return;
+
+            var (imported, skipped) = await App.DriveEngine.ImportProfilesAsync(file.Path);
+            _toast.Show(
+                "Profiles Imported",
+                $"Imported {imported} drive(s){(skipped > 0 ? $" ({skipped} duplicate skipped)" : "")}.",
+                imported > 0 ? InfoBarSeverity.Success : InfoBarSeverity.Informational);
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Import Failed", ex.Message, InfoBarSeverity.Error);
+        }
+    }
+
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        await RefreshSystemHealthAsync();
+        await RefreshSystemHealthAsync(forceRefresh: true);
         _toast.Show("Refreshed", "Driver and storage engine status updated.", InfoBarSeverity.Informational);
     }
 }

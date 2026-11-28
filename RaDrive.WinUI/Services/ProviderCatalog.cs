@@ -190,6 +190,48 @@ public static class ProviderCatalog
             Glyph = "\uEDA2", ColorHex = "#00539B", DefaultPort = 8081, SupportsFileLock = true,
             Fields = new() { Server = true, Port = true, Path = true, Username = true, Password = true, UseSsl = true }
         },
+        new ProviderDefinition
+        {
+            Id = "smb", Name = "SMB / CIFS Share", Category = StorageCategory.Nas,
+            Description = "Windows / Samba LAN & VPN network file shares.",
+            Glyph = "\uE839", ColorHex = "#0EA5E9", DefaultPort = 445, SupportsFileLock = true,
+            Fields = new() { Server = true, Port = true, Path = true, Username = true, Password = true }
+        },
+        new ProviderDefinition
+        {
+            Id = "google_photos", Name = "Google Photos", Category = StorageCategory.Personal,
+            Description = "Browse and mount Google Photos media library.",
+            Glyph = "\uE91B", ColorHex = "#34A853", SupportsFileLock = false,
+            Fields = new() { Token = true }
+        },
+        new ProviderDefinition
+        {
+            Id = "koofr", Name = "Koofr", Category = StorageCategory.Personal,
+            Description = "Privacy-first European cloud storage.",
+            Glyph = "\uE753", ColorHex = "#10B981", SupportsFileLock = false,
+            Fields = new() { Username = true, Password = true }
+        },
+        new ProviderDefinition
+        {
+            Id = "hidrive", Name = "STRATO HiDrive", Category = StorageCategory.Personal,
+            Description = "STRATO HiDrive secure cloud storage over WebDAV.",
+            Glyph = "\uE753", ColorHex = "#2563EB", SupportsFileLock = true,
+            Fields = new() { Username = true, Password = true }
+        },
+        new ProviderDefinition
+        {
+            Id = "linode", Name = "Linode / Akamai Object Storage", Category = StorageCategory.Object,
+            Description = "S3-compatible Akamai / Linode Object Storage.",
+            Glyph = "\uE968", ColorHex = "#02B159", SupportsFileLock = false,
+            Fields = new() { Endpoint = true, Region = true, Bucket = true, Username = true, Password = true }
+        },
+        new ProviderDefinition
+        {
+            Id = "oracle_s3", Name = "Oracle Cloud Object Storage", Category = StorageCategory.Object,
+            Description = "Oracle Cloud Infrastructure S3-compatible buckets.",
+            Glyph = "\uE968", ColorHex = "#C74634", SupportsFileLock = false,
+            Fields = new() { Endpoint = true, Region = true, Bucket = true, Username = true, Password = true }
+        },
 
         // Local
         new ProviderDefinition
@@ -208,6 +250,7 @@ public static class ProviderCatalog
     public static string? GetRcloneAuthorizeBackend(string providerId) => providerId switch
     {
         "google_drive" or "google_workspace" => "drive",
+        "google_photos" => "google photos",
         "onedrive" or "microsoft_365" or "sharepoint" => "onedrive",
         "dropbox" => "dropbox",
         "box" or "box_business" => "box",

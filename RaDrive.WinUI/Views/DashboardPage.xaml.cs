@@ -11,25 +11,54 @@ public sealed partial class DashboardPage : Page
 {
     private readonly ToastController _toast;
     private readonly HashSet<string> _busyDriveIds = new();
+    private readonly DispatcherTimer _telemetryTimer;
 
     public DashboardPage()
     {
         InitializeComponent();
         _toast = new ToastController(ToastInfoBar);
-        Loaded += async (_, _) => await RefreshAllAsync();
+        _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _telemetryTimer.Tick += async (_, _) => await UpdateLiveTelemetryAsync();
+
+        Loaded += async (_, _) =>
+        {
+            await RefreshAllAsync();
+            _telemetryTimer.Start();
+        };
         App.DriveEngine.DrivesChanged += OnDrivesChanged;
-        Unloaded += (_, _) => App.DriveEngine.DrivesChanged -= OnDrivesChanged;
+        Unloaded += (_, _) =>
+        {
+            _telemetryTimer.Stop();
+            App.DriveEngine.DrivesChanged -= OnDrivesChanged;
+        };
+    }
+
+    private async Task UpdateLiveTelemetryAsync()
+    {
+        if (App.MainWin?.IsWindowVisible != true) return;
+        var snap = await App.DriveEngine.PollLiveTelemetryAsync();
+        if (snap.TotalCacheUsedBytes > 0)
+        {
+            MetricCacheSub.Text = $"{DriveEngineService.FormatBytes(snap.TotalCacheUsedBytes)} used • {DriveEngineService.FormatBytes(snap.TotalSpeedBps)}/s";
+        }
+        else if (snap.TotalSpeedBps > 0)
+        {
+            MetricCacheSub.Text = $"Live I/O: {DriveEngineService.FormatBytes(snap.TotalSpeedBps)}/s";
+        }
     }
 
     private void OnDrivesChanged(object? sender, EventArgs e)
     {
-        DispatcherQueue.TryEnqueue(() => _ = RefreshAllAsync());
+        DispatcherQueue.TryEnqueue(() => _ = RefreshAllAsync(forceSystemRefresh: false));
     }
 
-    private async Task RefreshAllAsync()
+    private async Task RefreshAllAsync(bool forceSystemRefresh = false)
     {
-        var drives = App.DriveEngine.GetDrives();
-        var sys = await App.DriveEngine.GetSystemInfoAsync();
+        var drivesTask = App.DriveEngine.RefreshDriveStatesAsync();
+        var sysTask = App.DriveEngine.GetSystemInfoAsync(forceSystemRefresh);
+        await Task.WhenAll(drivesTask, sysTask);
+        var drives = drivesTask.Result;
+        var sys = sysTask.Result;
         var settings = App.Settings.Current;
 
         var mounted = drives.Where(d => d.Status == "mounted").ToList();
@@ -98,7 +127,49 @@ public sealed partial class DashboardPage : Page
         UnmountAllBtn.IsEnabled = mounted.Count > 0;
 
         DriveCountBadge.Text = drives.Count == 1 ? "1 drive" : $"{drives.Count} drives";
-        RenderDriveRows(drives);
+        var filter = DriveFilterBox?.Text?.Trim() ?? string.Empty;
+        var filtered = string.IsNullOrEmpty(filter)
+            ? drives
+            : drives.Where(d =>
+                d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                d.Letter.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                d.Provider.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                (d.MountFolderPath?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
+              .ToList();
+        RenderDriveRows(filtered);
+    }
+
+    private void DriveFilterBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        var drives = App.DriveEngine.GetDrives();
+        var filter = DriveFilterBox.Text?.Trim() ?? string.Empty;
+        var filtered = string.IsNullOrEmpty(filter)
+            ? drives
+            : drives.Where(d =>
+                d.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                d.Letter.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                d.Provider.Contains(filter, StringComparison.OrdinalIgnoreCase) ||
+                (d.MountFolderPath?.Contains(filter, StringComparison.OrdinalIgnoreCase) ?? false))
+              .ToList();
+        RenderDriveRows(filtered);
+    }
+
+    private void AddDriveAccelerator_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = OpenAddDriveAsync(null);
+    }
+
+    private void RefreshAccelerator_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        _ = RefreshAllAsync(forceSystemRefresh: true);
+    }
+
+    private void SearchAccelerator_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
+    {
+        args.Handled = true;
+        DriveFilterBox.Focus(FocusState.Programmatic);
     }
 
     private void RenderDriveRows(List<DriveItem> drives)
@@ -127,7 +198,7 @@ public sealed partial class DashboardPage : Page
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) }); // Storage / status
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Actions
 
-            // Drive letter badge
+            // Drive letter or folder mount badge
             var letterBadge = new Border
             {
                 Width = 40,
@@ -138,19 +209,32 @@ public sealed partial class DashboardPage : Page
                     : isError
                         ? (Brush)Application.Current.Resources["DangerSubtleBrush"]
                         : mutedBg,
-                Child = new TextBlock
-                {
-                    Text = $"{drive.Letter.ToUpperInvariant()}:",
-                    FontSize = 15,
-                    FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Foreground = isMounted
-                        ? successDot
-                        : isError
-                            ? dangerDot
-                            : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
-                }
+                Child = drive.IsFolderMount
+                    ? new FontIcon
+                    {
+                        Glyph = "\uE8B7",
+                        FontSize = 16,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = isMounted
+                            ? successDot
+                            : isError
+                                ? dangerDot
+                                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
+                    }
+                    : new TextBlock
+                    {
+                        Text = $"{drive.Letter.ToUpperInvariant()}:",
+                        FontSize = 15,
+                        FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center,
+                        Foreground = isMounted
+                            ? successDot
+                            : isError
+                                ? dangerDot
+                                : (Brush)Application.Current.Resources["TextFillColorPrimaryBrush"]
+                    }
             };
             Grid.SetColumn(letterBadge, 0);
             rowGrid.Children.Add(letterBadge);
@@ -186,6 +270,28 @@ public sealed partial class DashboardPage : Page
                     Padding = new Thickness(6, 1, 6, 1),
                     VerticalAlignment = VerticalAlignment.Center,
                     Child = new TextBlock { Text = "Read-Only", FontSize = 11, Opacity = 0.75 }
+                });
+            }
+            if (drive.Config.EnableCrypt)
+            {
+                titleRow.Children.Add(new Border
+                {
+                    Background = (Brush)Application.Current.Resources["SuccessSubtleBrush"],
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = "Encrypted", FontSize = 11, Foreground = successDot }
+                });
+            }
+            if (drive.MountAsNetworkDrive)
+            {
+                titleRow.Children.Add(new Border
+                {
+                    Background = mutedBg,
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(6, 1, 6, 1),
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Child = new TextBlock { Text = "Network", FontSize = 11, Opacity = 0.75 }
                 });
             }
             infoStack.Children.Add(titleRow);
@@ -260,8 +366,8 @@ public sealed partial class DashboardPage : Page
                     Padding = new Thickness(0),
                     Content = new FontIcon { Glyph = "\uE8B7", FontSize = 13 }
                 };
-                ToolTipService.SetToolTip(explorerBtn, $"Open {drive.Letter}:\\ in File Explorer");
-                explorerBtn.Click += (_, _) => App.DriveEngine.OpenInExplorer(drive.Letter);
+                ToolTipService.SetToolTip(explorerBtn, $"Open {drive.MountTargetDisplay} in File Explorer");
+                explorerBtn.Click += (_, _) => App.DriveEngine.OpenDriveInExplorer(drive);
                 actions.Children.Add(explorerBtn);
             }
 
@@ -399,7 +505,7 @@ public sealed partial class DashboardPage : Page
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
     {
-        await RefreshAllAsync();
+        await RefreshAllAsync(forceSystemRefresh: true);
         _toast.Show("Refreshed", "Drive status and system health updated.", InfoBarSeverity.Informational);
     }
 

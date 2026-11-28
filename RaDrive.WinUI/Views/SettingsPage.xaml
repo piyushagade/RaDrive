@@ -180,6 +180,32 @@
                                     OffContent=""
                                     VerticalAlignment="Center" />
                             </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <!-- File Explorer Context Menu -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="File Explorer Context Menu" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Add a per-user RaDrive submenu to File Explorer for 1-click Cloud Refresh and Copy Share Link (no admin required)."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="ContextMenuToggle"
+                                    Grid.Column="1"
+                                    MinWidth="0"
+                                    HorizontalAlignment="Right"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Center" />
+                            </Grid>
                         </StackPanel>
                     </StackPanel>
                 </Border>
@@ -417,6 +443,138 @@
                                     Maximum="1000000"
                                     SpinButtonPlacementMode="Compact"
                                     VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <!-- Global Network Proxy -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Global Network Proxy (Optional)" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Route cloud mounts through an HTTP, HTTPS, or SOCKS5 proxy (e.g. http://proxy:8080 or socks5://127.0.0.1:1080)."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBox
+                                    x:Name="ProxyUrlBox"
+                                    Grid.Column="1"
+                                    Width="260"
+                                    PlaceholderText="http://user:pass@host:8080"
+                                    VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <!-- Time-of-Day Bandwidth Schedule -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Bandwidth Schedule (Work Hours)" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Automatically apply scheduled download/upload limits during specific hours of the day without unmounting."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <ToggleSwitch
+                                    x:Name="BwScheduleToggle"
+                                    Grid.Column="1"
+                                    MinWidth="0"
+                                    HorizontalAlignment="Right"
+                                    OnContent=""
+                                    OffContent=""
+                                    VerticalAlignment="Center" />
+                            </Grid>
+
+                            <Grid ColumnSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <NumberBox x:Name="ScheduleStartHourBox" Grid.Column="0" Header="Start Hour (0-23)" Minimum="0" Maximum="23" SpinButtonPlacementMode="Compact" />
+                                <NumberBox x:Name="ScheduleEndHourBox" Grid.Column="1" Header="End Hour (0-23)" Minimum="0" Maximum="23" SpinButtonPlacementMode="Compact" />
+                                <NumberBox x:Name="ScheduledDlBox" Grid.Column="2" Header="Sched. DL (KB/s)" Minimum="0" Maximum="1000000" SpinButtonPlacementMode="Compact" />
+                                <NumberBox x:Name="ScheduledUlBox" Grid.Column="3" Header="Sched. UL (KB/s)" Minimum="0" Maximum="1000000" SpinButtonPlacementMode="Compact" />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <!-- Backup & Drive Profiles Card -->
+                <Border
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <StackPanel>
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="7,7,0,0"
+                            Padding="16,11">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE896;" FontSize="14" />
+                                    <TextBlock Text="Backup &amp; Drive Profiles" FontSize="14" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <Border Grid.Column="1" Background="{StaticResource MutedPillBrush}" CornerRadius="10" Padding="10,3">
+                                    <TextBlock Text="DPAPI Protected" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel Padding="16,14" Spacing="16">
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Export Drive Profiles" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Save all configured drives to a JSON file for migration. Credentials are stripped by default unless you choose to include them."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <CheckBox x:Name="IncludeSecretsCheck" Content="Include secrets" MinWidth="0" VerticalAlignment="Center" />
+                                    <Button Content="Export..." Click="ExportProfiles_Click" />
+                                </StackPanel>
+                            </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Import Drive Profiles" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Restore drives from a RaDrive profile JSON file. Conflicting drive letters are reassigned automatically."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Import..." VerticalAlignment="Center" Click="ImportProfiles_Click" />
                             </Grid>
                         </StackPanel>
                     </StackPanel>

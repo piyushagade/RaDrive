@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
 using RaDrive.Models;
 using RaDrive.Services;
 using Windows.Storage.Pickers;
@@ -195,6 +196,60 @@ public static class DriveDialogs
         var bucketBox = new TextBox { Header = "Bucket / Container", PlaceholderText = "my-bucket", Text = existing?.Config.Bucket ?? "" };
         var regionBox = new TextBox { Header = "Region", PlaceholderText = "us-east-1", Text = existing?.Config.Region ?? "" };
         var remotePathBox = new TextBox { Header = "Remote Path", PlaceholderText = "/", Text = existing?.Config.RemotePath ?? "/" };
+        var browseRemoteBtn = new Button
+        {
+            Content = "Browse...",
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Height = 32
+        };
+        var remotePathGrid = new Grid { ColumnSpacing = 8 };
+        remotePathGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        remotePathGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(remotePathBox, 0);
+        Grid.SetColumn(browseRemoteBtn, 1);
+        remotePathGrid.Children.Add(remotePathBox);
+        remotePathGrid.Children.Add(browseRemoteBtn);
+
+        var smbDomainBox = new TextBox { Header = "SMB Domain (Optional)", PlaceholderText = "WORKGROUP", Text = existing?.Config.SmbDomain ?? "" };
+        var ftpTlsCombo = new ComboBox
+        {
+            Header = "FTP TLS Mode",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[] { "explicit", "implicit", "none" },
+            SelectedItem = string.IsNullOrWhiteSpace(existing?.Config.FtpTlsMode) ? "explicit" : existing.Config.FtpTlsMode
+        };
+        var ftpDisableEpsvCheck = new CheckBox { Content = "Disable EPSV (Legacy Passive FTP)", IsChecked = existing?.Config.FtpDisableEpsv ?? false, MinWidth = 0 };
+        var ftpOptionsPanel = new StackPanel { Spacing = 8, Children = { ftpTlsCombo, ftpDisableEpsvCheck } };
+
+        // Optional Mount to Local Folder path (instead of drive letter)
+        var mountFolderBox = new TextBox
+        {
+            Header = "Mount to Local Folder (Optional — leaves drive letter unused)",
+            PlaceholderText = @"Leave blank for drive letter, or enter e.g. C:\Cloud\Work",
+            Text = existing?.MountFolderPath ?? ""
+        };
+        var browseMountFolderBtn = new Button
+        {
+            Content = "Browse...",
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Height = 32
+        };
+        browseMountFolderBtn.Click += async (_, _) =>
+        {
+            if (App.MainWin is null) return;
+            var picker = new FolderPicker();
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWin));
+            var folder = await picker.PickSingleFolderAsync();
+            if (folder is not null) mountFolderBox.Text = folder.Path;
+        };
+        var mountFolderGrid = new Grid { ColumnSpacing = 8 };
+        mountFolderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        mountFolderGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(mountFolderBox, 0);
+        Grid.SetColumn(browseMountFolderBtn, 1);
+        mountFolderGrid.Children.Add(mountFolderBox);
+        mountFolderGrid.Children.Add(browseMountFolderBtn);
 
         // Local folder with Browse button
         var localPathBox = new TextBox { Header = "Local Directory Path", PlaceholderText = @"C:\Projects\Shared", Text = existing?.Config.LocalPath ?? "" };
@@ -436,6 +491,50 @@ public static class DriveDialogs
         var readOnlyCheck = new CheckBox { Content = "Read-Only", IsChecked = existing?.ReadOnly ?? false, MinWidth = 0 };
         var autoMountCheck = new CheckBox { Content = "Auto-mount on boot", IsChecked = existing?.AutoMount ?? true, MinWidth = 0 };
         var fileLockCheck = new CheckBox { Content = "Office File Lock", IsChecked = existing?.FileLock ?? selectedProvider.SupportsFileLock, MinWidth = 0 };
+        var mountAsNetworkCheck = new CheckBox { Content = "Mount as Network Drive", IsChecked = existing?.MountAsNetworkDrive ?? false, MinWidth = 0 };
+        var ignoreSslCheck = new CheckBox { Content = "Ignore Self-Signed SSL", IsChecked = existing?.Config.IgnoreSslErrors ?? false, MinWidth = 0 };
+        var useTrashCheck = new CheckBox { Content = "Use Cloud Trash / Recycle Bin", IsChecked = existing?.Config.UseTrash ?? true, MinWidth = 0 };
+
+        // SSH Private Key auth fields (for SFTP)
+        var sshKeyPathBox = new TextBox
+        {
+            Header = "SSH Private Key (Optional — .pem / OpenSSH)",
+            PlaceholderText = @"C:\Users\You\.ssh\id_ed25519",
+            Text = existing?.Config.SshKeyFile ?? ""
+        };
+        var browseSshKeyBtn = new Button
+        {
+            Content = "Browse...",
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Height = 32
+        };
+        browseSshKeyBtn.Click += async (_, _) =>
+        {
+            if (App.MainWin is null) return;
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add("*");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWin));
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null) sshKeyPathBox.Text = file.Path;
+        };
+        var sshKeyRow = new Grid { ColumnSpacing = 8 };
+        sshKeyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        sshKeyRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(sshKeyPathBox, 0);
+        Grid.SetColumn(browseSshKeyBtn, 1);
+        sshKeyRow.Children.Add(sshKeyPathBox);
+        sshKeyRow.Children.Add(browseSshKeyBtn);
+
+        var sshKeyPassBox = new PasswordBox
+        {
+            Header = "Key Passphrase (Optional)",
+            Password = existing?.Config.SshKeyPassphrase ?? ""
+        };
+        var sshKeySection = new StackPanel
+        {
+            Spacing = 10,
+            Children = { sshKeyRow, sshKeyPassBox }
+        };
 
         var optionsGrid = new Grid { ColumnSpacing = 16, RowSpacing = 2 };
         optionsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
@@ -461,6 +560,249 @@ public static class DriveDialogs
                         Opacity = 0.7
                     },
                     optionsGrid
+                }
+            }
+        };
+
+        // Custom Explorer Drive Icon picker
+        var selectedIconSourcePath = existing?.CustomIconPath;
+        var customIconPreview = new Border
+        {
+            Width = 34,
+            Height = 34,
+            CornerRadius = new CornerRadius(6),
+            Background = (Brush)Application.Current.Resources["MutedPillBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            BorderThickness = new Thickness(1),
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var customIconPathText = new TextBlock
+        {
+            FontSize = 12,
+            Opacity = 0.75,
+            VerticalAlignment = VerticalAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        var browseIconBtn = new Button
+        {
+            Content = "Browse...",
+            Padding = new Thickness(10, 5, 10, 5),
+            Height = 30,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        var clearIconBtn = new Button
+        {
+            Content = "Clear",
+            Padding = new Thickness(10, 5, 10, 5),
+            Height = 30,
+            FontSize = 12,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+
+        void RefreshIconPreview()
+        {
+            if (!string.IsNullOrWhiteSpace(selectedIconSourcePath) && File.Exists(selectedIconSourcePath))
+            {
+                try
+                {
+                    var bmp = new BitmapImage(new Uri(selectedIconSourcePath));
+                    customIconPreview.Child = new Image
+                    {
+                        Source = bmp,
+                        Width = 22,
+                        Height = 22,
+                        Stretch = Stretch.Uniform
+                    };
+                }
+                catch
+                {
+                    customIconPreview.Child = new FontIcon { Glyph = "\uEDA2", FontSize = 15, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                }
+                customIconPathText.Text = Path.GetFileName(selectedIconSourcePath);
+                ToolTipService.SetToolTip(customIconPathText, selectedIconSourcePath);
+                clearIconBtn.Visibility = Visibility.Visible;
+            }
+            else
+            {
+                customIconPreview.Child = new FontIcon { Glyph = "\uEDA2", FontSize = 15, Opacity = 0.65, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+                customIconPathText.Text = "Default Windows drive icon";
+                ToolTipService.SetToolTip(customIconPathText, null);
+                clearIconBtn.Visibility = Visibility.Collapsed;
+            }
+        }
+
+        RefreshIconPreview();
+
+        browseIconBtn.Click += async (_, _) =>
+        {
+            if (App.MainWin is null) return;
+            var picker = new FileOpenPicker();
+            picker.FileTypeFilter.Add(".ico");
+            picker.FileTypeFilter.Add(".png");
+            InitializeWithWindow.Initialize(picker, WindowNative.GetWindowHandle(App.MainWin));
+            var file = await picker.PickSingleFileAsync();
+            if (file is not null)
+            {
+                selectedIconSourcePath = file.Path;
+                RefreshIconPreview();
+            }
+        };
+
+        clearIconBtn.Click += (_, _) =>
+        {
+            selectedIconSourcePath = null;
+            RefreshIconPreview();
+        };
+
+        var iconRowGrid = new Grid { ColumnSpacing = 10 };
+        iconRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        iconRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        iconRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        iconRowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Grid.SetColumn(customIconPreview, 0);
+        Grid.SetColumn(customIconPathText, 1);
+        Grid.SetColumn(browseIconBtn, 2);
+        Grid.SetColumn(clearIconBtn, 3);
+        iconRowGrid.Children.Add(customIconPreview);
+        iconRowGrid.Children.Add(customIconPathText);
+        iconRowGrid.Children.Add(browseIconBtn);
+        iconRowGrid.Children.Add(clearIconBtn);
+
+        // Built-in icon preset chips
+        var presetChipsPanel = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var preset in DriveIconPresets.All)
+        {
+            var pColor = ParseHexColor(preset.ColorHex);
+            var chip = new Button
+            {
+                Padding = new Thickness(8, 3, 8, 3),
+                CornerRadius = new CornerRadius(12),
+                FontSize = 11,
+                Content = new StackPanel
+                {
+                    Orientation = Orientation.Horizontal,
+                    Spacing = 5,
+                    Children =
+                    {
+                        new FontIcon { Glyph = preset.Glyph, FontSize = 11, Foreground = new SolidColorBrush(pColor) },
+                        new TextBlock { Text = preset.Label, FontSize = 11 }
+                    }
+                }
+            };
+            ToolTipService.SetToolTip(chip, $"Use built-in {preset.Label} drive icon");
+            chip.Click += (_, _) =>
+            {
+                selectedIconSourcePath = DriveIconPresets.EnsurePresetIconFile(App.Settings.AppDataDirectory, preset.Id);
+                RefreshIconPreview();
+            };
+            presetChipsPanel.Children.Add(chip);
+        }
+
+        var iconSection = new StackPanel
+        {
+            Spacing = 8,
+            Children =
+            {
+                new TextBlock { Text = "Explorer Drive Icon (Optional — .ico, .png, or preset)", FontSize = 13 },
+                iconRowGrid,
+                presetChipsPanel
+            }
+        };
+
+        // Advanced VFS Tuning & Zero-Knowledge Encryption (rclone crypt)
+        var vfsModeCombo = new ComboBox
+        {
+            Header = "VFS Cache Mode",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[] { "full", "writes", "minimal", "off" },
+            SelectedItem = string.IsNullOrWhiteSpace(existing?.Config.VfsCacheMode) ? "full" : existing.Config.VfsCacheMode
+        };
+        var dirCacheBox = new TextBox
+        {
+            Header = "Dir Cache TTL",
+            PlaceholderText = "5m",
+            Text = existing?.Config.DirCacheTime ?? "5m"
+        };
+        var readAheadBox = new TextBox
+        {
+            Header = "Read-Ahead",
+            PlaceholderText = "128M (optional)",
+            Text = existing?.Config.VfsReadAhead ?? ""
+        };
+        var vfsGrid = new Grid { ColumnSpacing = 10 };
+        vfsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        vfsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        vfsGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        Grid.SetColumn(vfsModeCombo, 0);
+        Grid.SetColumn(dirCacheBox, 1);
+        Grid.SetColumn(readAheadBox, 2);
+        vfsGrid.Children.Add(vfsModeCombo);
+        vfsGrid.Children.Add(dirCacheBox);
+        vfsGrid.Children.Add(readAheadBox);
+
+        var customFlagsBox = new TextBox
+        {
+            Header = "Custom Mount Flags (Optional)",
+            PlaceholderText = "--buffer-size 32M --vfs-read-chunk-size 64M",
+            Text = existing?.Config.CustomMountFlags ?? ""
+        };
+        var driveProxyBox = new TextBox
+        {
+            Header = "Per-Drive Proxy Override (Optional)",
+            PlaceholderText = "Leave blank to inherit global proxy",
+            Text = existing?.Config.ProxyUrl ?? ""
+        };
+
+        var cryptToggle = new CheckBox
+        {
+            Content = "Enable Zero-Knowledge Encryption (rclone crypt)",
+            IsChecked = existing?.Config.EnableCrypt ?? false
+        };
+        var cryptPassBox = new PasswordBox
+        {
+            Header = "Encryption Password",
+            Password = existing?.Config.CryptPassword ?? ""
+        };
+        var cryptSaltBox = new PasswordBox
+        {
+            Header = "Salt / Password 2 (Optional)",
+            Password = existing?.Config.CryptPassword2 ?? ""
+        };
+        var cryptFnCombo = new ComboBox
+        {
+            Header = "Filename Encryption",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            ItemsSource = new[] { "standard", "obfuscate", "off" },
+            SelectedItem = string.IsNullOrWhiteSpace(existing?.Config.CryptFilenameEncryption) ? "standard" : existing.Config.CryptFilenameEncryption
+        };
+        var cryptFieldsPanel = new StackPanel
+        {
+            Spacing = 8,
+            Visibility = (existing?.Config.EnableCrypt ?? false) ? Visibility.Visible : Visibility.Collapsed,
+            Children = { cryptPassBox, cryptSaltBox, cryptFnCombo }
+        };
+        cryptToggle.Checked += (_, _) => cryptFieldsPanel.Visibility = Visibility.Visible;
+        cryptToggle.Unchecked += (_, _) => cryptFieldsPanel.Visibility = Visibility.Collapsed;
+
+        var advancedExpander = new Expander
+        {
+            Header = "Advanced VFS Tuning & Encryption",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            IsExpanded = existing?.Config.EnableCrypt == true || !string.IsNullOrWhiteSpace(existing?.Config.CustomMountFlags),
+            Content = new StackPanel
+            {
+                Spacing = 10,
+                Children =
+                {
+                    mountFolderGrid,
+                    vfsGrid,
+                    driveProxyBox,
+                    customFlagsBox,
+                    new Border { Height = 1, Background = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"] },
+                    cryptToggle,
+                    cryptFieldsPanel
                 }
             }
         };
@@ -512,6 +854,16 @@ public static class DriveDialogs
 
         var fieldsPanel = new StackPanel { Spacing = 12 };
 
+        var iconCard = new Border
+        {
+            CornerRadius = new CornerRadius(8),
+            BorderThickness = new Thickness(1),
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Padding = new Thickness(12, 10, 14, 10),
+            Child = iconSection
+        };
+
         var formScroll = new ScrollViewer
         {
             MaxHeight = 460,
@@ -526,7 +878,9 @@ public static class DriveDialogs
                     selectedBanner,
                     nameLetterGrid,
                     fieldsPanel,
+                    iconCard,
                     optionsCard,
+                    advancedExpander,
                     testCard
                 }
             }
@@ -624,10 +978,13 @@ public static class DriveDialogs
             if (f.Endpoint) fieldsPanel.Children.Add(endpointBox);
             if (f.Bucket) fieldsPanel.Children.Add(bucketBox);
             if (f.Region) fieldsPanel.Children.Add(regionBox);
-            if (f.Path) fieldsPanel.Children.Add(remotePathBox);
+            if (f.Path) fieldsPanel.Children.Add(remotePathGrid);
+            if (def.Id == "smb") fieldsPanel.Children.Add(smbDomainBox);
+            if (def.Id == "ftp") fieldsPanel.Children.Add(ftpOptionsPanel);
             if (f.LocalPath) fieldsPanel.Children.Add(localPathGrid);
             if (f.Username) fieldsPanel.Children.Add(userBox);
             if (f.Password) fieldsPanel.Children.Add(passBox);
+            if (def.Id == "sftp") fieldsPanel.Children.Add(sshKeySection);
             if (f.Token)
             {
                 fieldsPanel.Children.Add(oauthPanel);
@@ -662,6 +1019,16 @@ public static class DriveDialogs
             var visibleOptions = new List<CheckBox> { autoMountCheck, readOnlyCheck };
             if (def.SupportsFileLock) visibleOptions.Add(fileLockCheck);
             if (f.UseSsl) visibleOptions.Add(sslCheck);
+            if (def.Id != "local_disk")
+            {
+                visibleOptions.Add(mountAsNetworkCheck);
+                visibleOptions.Add(ignoreSslCheck);
+            }
+            if (def.Id is "google_drive" or "google_workspace")
+            {
+                visibleOptions.Add(useTrashCheck);
+            }
+            advancedExpander.Visibility = def.Id == "local_disk" ? Visibility.Collapsed : Visibility.Visible;
 
             var optRows = (visibleOptions.Count + 1) / 2;
             for (int r = 0; r < optRows; r++)
@@ -877,9 +1244,63 @@ public static class DriveDialogs
                 DriveType = def.Id is "onedrive" or "microsoft_365" or "sharepoint" ? selectedDriveType : null,
                 TeamDriveId = def.Id == "google_workspace" ? selectedTeamDriveId : null,
                 ClientId = f.Token && !string.IsNullOrWhiteSpace(clientIdBox.Text) ? clientIdBox.Text.Trim() : null,
-                ClientSecret = f.Token && !string.IsNullOrEmpty(clientSecretBox.Password) ? clientSecretBox.Password : null
+                ClientSecret = f.Token && !string.IsNullOrEmpty(clientSecretBox.Password) ? clientSecretBox.Password : null,
+                SshKeyFile = def.Id == "sftp" && !string.IsNullOrWhiteSpace(sshKeyPathBox.Text) ? sshKeyPathBox.Text.Trim() : null,
+                SshKeyPassphrase = def.Id == "sftp" && !string.IsNullOrEmpty(sshKeyPassBox.Password) ? sshKeyPassBox.Password : null,
+                VfsCacheMode = vfsModeCombo.SelectedItem?.ToString() ?? "full",
+                DirCacheTime = string.IsNullOrWhiteSpace(dirCacheBox.Text) ? "5m" : dirCacheBox.Text.Trim(),
+                VfsReadAhead = string.IsNullOrWhiteSpace(readAheadBox.Text) ? null : readAheadBox.Text.Trim(),
+                CustomMountFlags = string.IsNullOrWhiteSpace(customFlagsBox.Text) ? null : customFlagsBox.Text.Trim(),
+                EnableCrypt = cryptToggle.IsChecked ?? false,
+                CryptPassword = (cryptToggle.IsChecked ?? false) && !string.IsNullOrEmpty(cryptPassBox.Password) ? cryptPassBox.Password : null,
+                CryptPassword2 = (cryptToggle.IsChecked ?? false) && !string.IsNullOrEmpty(cryptSaltBox.Password) ? cryptSaltBox.Password : null,
+                CryptFilenameEncryption = cryptFnCombo.SelectedItem?.ToString() ?? "standard",
+                IgnoreSslErrors = ignoreSslCheck.IsChecked ?? false,
+                FtpTlsMode = def.Id == "ftp" ? ftpTlsCombo.SelectedItem?.ToString() : null,
+                FtpDisableEpsv = def.Id == "ftp" && (ftpDisableEpsvCheck.IsChecked ?? false),
+                UseTrash = useTrashCheck.IsChecked ?? true,
+                ProxyUrl = string.IsNullOrWhiteSpace(driveProxyBox.Text) ? null : driveProxyBox.Text.Trim(),
+                SmbDomain = def.Id == "smb" && !string.IsNullOrWhiteSpace(smbDomainBox.Text) ? smbDomainBox.Text.Trim() : null
             };
         }
+
+        browseRemoteBtn.Click += async (_, _) =>
+        {
+            browseRemoteBtn.IsEnabled = false;
+            var currentPath = (remotePathBox.Text ?? "/").Trim();
+            var (ok, folders, msg) = await App.DriveEngine.ListRemoteDirectoriesAsync(BuildConfig(selectedProvider), currentPath == "/" ? "" : currentPath);
+            browseRemoteBtn.IsEnabled = true;
+
+            if (!ok)
+            {
+                testStatusText.Text = msg;
+                testStatusText.Foreground = (Brush)Application.Current.Resources["DangerDotBrush"];
+                return;
+            }
+
+            var flyout = new MenuFlyout();
+            var rootItem = new MenuFlyoutItem { Text = "/ (Root)" };
+            rootItem.Click += (_, _) => remotePathBox.Text = "/";
+            flyout.Items.Add(rootItem);
+
+            if (folders.Count == 0)
+            {
+                flyout.Items.Add(new MenuFlyoutItem { Text = "(No subfolders found)", IsEnabled = false });
+            }
+            else
+            {
+                foreach (var folder in folders.Take(30))
+                {
+                    var prefix = currentPath.TrimEnd('/');
+                    var fullPath = string.IsNullOrEmpty(prefix) || prefix == "/" ? $"/{folder}" : $"{prefix}/{folder}";
+                    var item = new MenuFlyoutItem { Text = fullPath };
+                    item.Click += (_, _) => remotePathBox.Text = fullPath;
+                    flyout.Items.Add(item);
+                }
+            }
+
+            flyout.ShowAt(browseRemoteBtn);
+        };
 
         testBtn.Click += async (_, _) =>
         {
@@ -920,7 +1341,14 @@ public static class DriveDialogs
         drive.ReadOnly = readOnlyCheck.IsChecked ?? false;
         drive.AutoMount = autoMountCheck.IsChecked ?? true;
         drive.FileLock = selectedProvider.SupportsFileLock && (fileLockCheck.IsChecked ?? false);
+        drive.MountAsNetworkDrive = selectedProvider.Id != "local_disk" && (mountAsNetworkCheck.IsChecked ?? false);
+        drive.MountFolderPath = selectedProvider.Id != "local_disk" && !string.IsNullOrWhiteSpace(mountFolderBox.Text)
+            ? mountFolderBox.Text.Trim()
+            : null;
         drive.Config = BuildConfig(selectedProvider);
+        drive.CustomIconPath = !string.IsNullOrWhiteSpace(selectedIconSourcePath)
+            ? App.DriveEngine.PrepareDriveIconFile(drive.Id, selectedIconSourcePath)
+            : null;
 
         return App.DriveEngine.SaveDrive(drive);
     }
@@ -955,6 +1383,9 @@ public static class DriveDialogs
                 ? $"{DriveEngineService.FormatBytes(drive.Stats.UsedBytes)} of {DriveEngineService.FormatBytes(drive.Stats.TotalBytes)}"
                 : "Not available until mounted"),
             ("Access Mode", drive.ReadOnly ? "Read-Only" : "Read / Write"),
+            ("Mount Style", drive.MountAsNetworkDrive ? "Network Drive" : "Local Fixed Disk"),
+            ("VFS Cache", $"{drive.Config.VfsCacheMode ?? "full"} (Dir TTL: {drive.Config.DirCacheTime ?? "5m"})"),
+            ("Encryption", drive.Config.EnableCrypt ? $"Zero-Knowledge Crypt ({drive.Config.CryptFilenameEncryption ?? "standard"})" : "None"),
             ("Office File Lock", drive.FileLock ? "Enabled" : "Disabled"),
             ("Auto-Mount", drive.AutoMount ? "Enabled" : "Disabled")
         };
@@ -972,8 +1403,59 @@ public static class DriveDialogs
             grid.Children.Add(val);
         }
 
+        // Engine Log Viewer + Copy Diagnostics
+        var logText = App.DriveEngine.GetDriveLog(drive.Id, 80);
+        var copyDiagBtn = new Button
+        {
+            Content = "Copy Diagnostics",
+            Padding = new Thickness(10, 4, 10, 4),
+            FontSize = 12
+        };
+        copyDiagBtn.Click += (_, _) =>
+        {
+            var dp = new Windows.ApplicationModel.DataTransfer.DataPackage();
+            dp.SetText(App.DriveEngine.BuildDiagnosticsReport(drive));
+            Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(dp);
+            copyDiagBtn.Content = "Copied!";
+        };
+
+        var logHeader = new Grid();
+        logHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        logHeader.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var logTitle = new TextBlock { Text = "Engine Log", FontSize = 12, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center, Opacity = 0.75 };
+        Grid.SetColumn(logTitle, 0);
+        Grid.SetColumn(copyDiagBtn, 1);
+        logHeader.Children.Add(logTitle);
+        logHeader.Children.Add(copyDiagBtn);
+
+        var logScroll = new ScrollViewer
+        {
+            MaxHeight = 140,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            Content = new TextBlock
+            {
+                Text = logText,
+                FontFamily = new FontFamily("Cascadia Mono, Consolas"),
+                FontSize = 11,
+                Opacity = 0.85,
+                IsTextSelectionEnabled = true
+            }
+        };
+
+        var logCard = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Padding = new Thickness(10, 8, 10, 8),
+            Child = new StackPanel { Spacing = 6, Children = { logHeader, logScroll } }
+        };
+
         var stack = new StackPanel { Spacing = 12 };
         stack.Children.Add(grid);
+        stack.Children.Add(logCard);
 
         if (!string.IsNullOrWhiteSpace(drive.StatusMessage))
         {

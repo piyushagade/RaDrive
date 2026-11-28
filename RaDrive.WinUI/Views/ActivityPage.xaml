@@ -24,6 +24,7 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button MinHeight="32" Padding="12,6" Content="Open Audit Log" Click="OpenAuditLog_Click" />
                         <Button MinHeight="32" Padding="12,6" Content="Clear Log" Click="ClearLog_Click" />
                         <Button
                             Style="{ThemeResource AccentButtonStyle}"
@@ -39,6 +40,49 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+
+                <!-- Live File Transfers Card (rclone RC) -->
+                <Border
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}">
+                    <StackPanel>
+                        <Border
+                            Background="{ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                            BorderBrush="{ThemeResource DividerStrokeColorDefaultBrush}"
+                            BorderThickness="0,0,0,1"
+                            CornerRadius="7,7,0,0"
+                            Padding="16,11">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <FontIcon Glyph="&#xE898;" FontSize="14" />
+                                    <TextBlock Text="Live File Transfers" FontSize="14" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <Border
+                                    Grid.Column="1"
+                                    Background="{StaticResource MutedPillBrush}"
+                                    CornerRadius="10"
+                                    Padding="10,3"
+                                    VerticalAlignment="Center">
+                                    <TextBlock x:Name="TransfersCountBadge" Text="Idle • 0 B/s" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <StackPanel x:Name="TransfersListPanel" Padding="16,12,16,14" Spacing="10" Visibility="Collapsed" />
+                        <TextBlock
+                            x:Name="NoTransfersText"
+                            Text="No active file transfers. Copy or stream files on any mounted RaDrive volume to see live throughput and progress here."
+                            Opacity="0.65"
+                            Padding="16,18"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
 
                 <!-- Office / LibreOffice File Locks Card -->
                 <Border

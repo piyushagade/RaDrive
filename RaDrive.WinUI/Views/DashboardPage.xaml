@@ -4,6 +4,12 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+    <Page.KeyboardAccelerators>
+        <KeyboardAccelerator Key="N" Modifiers="Control" Invoked="AddDriveAccelerator_Invoked" />
+        <KeyboardAccelerator Key="F5" Invoked="RefreshAccelerator_Invoked" />
+        <KeyboardAccelerator Key="F" Modifiers="Control" Invoked="SearchAccelerator_Invoked" />
+    </Page.KeyboardAccelerators>
+
     <Grid>
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="20" HorizontalAlignment="Stretch" Padding="24,16,28,24">
@@ -228,14 +234,22 @@
                                     <FontIcon Glyph="&#xEDA2;" FontSize="14" />
                                     <TextBlock Text="Configured Drives" FontSize="14" FontWeight="SemiBold" />
                                 </StackPanel>
-                                <Border
-                                    Grid.Column="1"
-                                    Background="{StaticResource MutedPillBrush}"
-                                    CornerRadius="10"
-                                    Padding="10,3"
-                                    VerticalAlignment="Center">
-                                    <TextBlock x:Name="DriveCountBadge" Text="0 drives" FontSize="11" FontWeight="SemiBold" />
-                                </Border>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                    <TextBox
+                                        x:Name="DriveFilterBox"
+                                        Width="190"
+                                        Height="28"
+                                        FontSize="12"
+                                        PlaceholderText="Filter drives (Ctrl+F)..."
+                                        TextChanged="DriveFilterBox_TextChanged" />
+                                    <Border
+                                        Background="{StaticResource MutedPillBrush}"
+                                        CornerRadius="10"
+                                        Padding="10,3"
+                                        VerticalAlignment="Center">
+                                        <TextBlock x:Name="DriveCountBadge" Text="0 drives" FontSize="11" FontWeight="SemiBold" />
+                                    </Border>
+                                </StackPanel>
                             </Grid>
                         </Border>
 

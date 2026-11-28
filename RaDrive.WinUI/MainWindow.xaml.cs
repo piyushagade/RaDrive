@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Reflection;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
@@ -5,6 +6,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Microsoft.Win32;
 using RaDrive.Services;
 using RaDrive.Views;
 using Windows.Graphics;
@@ -22,6 +24,8 @@ public sealed partial class MainWindow : Window
     private bool _wasMaximizedBeforeHide;
     private RectInt32 _lastRestoredBounds;
     private bool _isRestoringState;
+
+    public bool IsWindowVisible => _appWindow.IsVisible;
 
     public MainWindow()
     {
@@ -80,6 +84,45 @@ public sealed partial class MainWindow : Window
         // Navigate to Dashboard initially
         NavView.SelectedItem = NavView.MenuItems[0];
         ContentFrame.Navigate(typeof(DashboardPage));
+
+        // Auto-mount enabled drives on startup, wake-from-sleep, and network reconnect
+        _trayService.SystemResumed += OnSystemResumed;
+        NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+
+        // Periodic bandwidth schedule enforcement (every 5 minutes)
+        var scheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
+        scheduleTimer.Tick += async (_, _) =>
+        {
+            if (App.Settings.Current.BandwidthScheduleEnabled)
+                await App.DriveEngine.ApplyBandwidthLimitsToRunningMountsAsync();
+        };
+        scheduleTimer.Start();
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(1200);
+            await App.DriveEngine.AutoMountEnabledDrivesAsync("Startup");
+        });
+    }
+
+    private void OnSystemResumed()
+    {
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(4000);
+            await App.DriveEngine.AutoMountEnabledDrivesAsync("Wake from Sleep");
+        });
+    }
+
+    private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
+    {
+        if (e.IsAvailable)
+        {
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(3000);
+                await App.DriveEngine.AutoMountEnabledDrivesAsync("Network Reconnected");
+            });
+        }
     }
 
     public void ApplyLiveAccentBrushes(
@@ -278,7 +321,7 @@ public sealed partial class MainWindow : Window
             App.Settings.Current.WindowMaximized = true;
         }
 
-        App.Settings.Save(notify: false);
+        App.Settings.ScheduleDeferredSave();
     }
 
     private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -421,6 +464,8 @@ public sealed partial class MainWindow : Window
     private void ExitNow()
     {
         _isExplicitExit = true;
+        _trayService.SystemResumed -= OnSystemResumed;
+        NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
         _trayService.Dispose();
         _trayFlyout?.Close();
         ((App)Application.Current).ShutdownCleanly();

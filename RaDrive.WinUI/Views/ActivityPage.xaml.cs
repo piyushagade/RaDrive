@@ -10,14 +10,26 @@ namespace RaDrive.Views;
 public sealed partial class ActivityPage : Page
 {
     private readonly ToastController _toast;
+    private readonly DispatcherTimer _telemetryTimer;
 
     public ActivityPage()
     {
         InitializeComponent();
         _toast = new ToastController(ToastInfoBar);
-        Loaded += async (_, _) => await RefreshAsync();
+        _telemetryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        _telemetryTimer.Tick += async (_, _) => await RefreshLiveTransfersAsync();
+
+        Loaded += async (_, _) =>
+        {
+            await RefreshAsync();
+            _telemetryTimer.Start();
+        };
         App.DriveEngine.ActivityChanged += OnActivityChanged;
-        Unloaded += (_, _) => App.DriveEngine.ActivityChanged -= OnActivityChanged;
+        Unloaded += (_, _) =>
+        {
+            _telemetryTimer.Stop();
+            App.DriveEngine.ActivityChanged -= OnActivityChanged;
+        };
     }
 
     private void OnActivityChanged(object? sender, EventArgs e)
@@ -28,8 +40,69 @@ public sealed partial class ActivityPage : Page
     private async Task RefreshAsync()
     {
         RenderEvents();
+        await RefreshLiveTransfersAsync();
         var locks = await App.DriveEngine.ScanOfficeFileLocksAsync();
         RenderLocks(locks);
+    }
+
+    private async Task RefreshLiveTransfersAsync()
+    {
+        if (App.MainWin?.IsWindowVisible != true) return;
+        var snap = await App.DriveEngine.PollLiveTelemetryAsync();
+        TransfersListPanel.Children.Clear();
+
+        var count = snap.ActiveTransfers.Count;
+        TransfersCountBadge.Text = count == 0
+            ? $"Idle • {DriveEngineService.FormatBytes(snap.TotalSpeedBps)}/s"
+            : $"{count} active • {DriveEngineService.FormatBytes(snap.TotalSpeedBps)}/s";
+
+        NoTransfersText.Visibility = count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        TransfersListPanel.Visibility = count == 0 ? Visibility.Collapsed : Visibility.Visible;
+
+        var divider = (Brush)Application.Current.Resources["DividerStrokeColorDefaultBrush"];
+        var mutedBg = (Brush)Application.Current.Resources["MutedPillBrush"];
+
+        for (int i = 0; i < count; i++)
+        {
+            var tx = snap.ActiveTransfers[i];
+            var stack = new StackPanel { Spacing = 4 };
+            var top = new Grid { ColumnSpacing = 10 };
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+            var badge = new Border
+            {
+                Background = mutedBg,
+                CornerRadius = new CornerRadius(6),
+                Padding = new Thickness(7, 2, 7, 2),
+                Child = new TextBlock { Text = $"{tx.DriveLetter}:", FontSize = 11, FontWeight = Microsoft.UI.Text.FontWeights.SemiBold }
+            };
+            Grid.SetColumn(badge, 0);
+            top.Children.Add(badge);
+
+            var nameTxt = new TextBlock { Text = tx.FileName, FontSize = 13, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            ToolTipService.SetToolTip(nameTxt, tx.FileName);
+            Grid.SetColumn(nameTxt, 1);
+            top.Children.Add(nameTxt);
+
+            var speedTxt = new TextBlock
+            {
+                Text = $"{DriveEngineService.FormatBytes((ulong)tx.SpeedBps)}/s • {tx.Percent:0}% ({DriveEngineService.FormatBytes(tx.BytesTransferred)} / {DriveEngineService.FormatBytes(tx.TotalBytes)})",
+                FontSize = 11,
+                Opacity = 0.7,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(speedTxt, 2);
+            top.Children.Add(speedTxt);
+
+            stack.Children.Add(top);
+            stack.Children.Add(new ProgressBar { Value = tx.Percent, Maximum = 100, Height = 4 });
+            TransfersListPanel.Children.Add(stack);
+
+            if (i < count - 1)
+                TransfersListPanel.Children.Add(new Border { Height = 1, Background = divider });
+        }
     }
 
     private void RenderLocks(List<LockedFileItem> locks)
@@ -185,5 +258,23 @@ public sealed partial class ActivityPage : Page
     {
         App.DriveEngine.ClearActivityLog();
         _toast.Show("Log Cleared", "Session event history has been cleared.", InfoBarSeverity.Informational);
+    }
+
+    private void OpenAuditLog_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var path = App.DriveEngine.AuditLogPath;
+            if (!File.Exists(path)) File.WriteAllText(path, string.Empty);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true
+            });
+        }
+        catch (Exception ex)
+        {
+            _toast.Show("Could Not Open Audit Log", ex.Message, InfoBarSeverity.Error);
+        }
     }
 }
