@@ -51,7 +51,7 @@ public sealed partial class MainWindow : Window
         SetTitleBar(AppTitleBar);
         if (_appWindow.TitleBar is not null)
         {
-            _appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
+            _appWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Standard;
             _appWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
             _appWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
         }
@@ -85,9 +85,10 @@ public sealed partial class MainWindow : Window
         NavView.SelectedItem = NavView.MenuItems[0];
         ContentFrame.Navigate(typeof(DashboardPage));
 
-        // Auto-mount enabled drives on startup, wake-from-sleep, and network reconnect
+        // Auto-mount enabled drives on startup, wake-from-sleep, and network/VPN reconnect
         _trayService.SystemResumed += OnSystemResumed;
         NetworkChange.NetworkAvailabilityChanged += OnNetworkAvailabilityChanged;
+        NetworkChange.NetworkAddressChanged += OnNetworkAddressChanged;
 
         // Periodic bandwidth schedule enforcement (every 5 minutes)
         var scheduleTimer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(5) };
@@ -107,6 +108,19 @@ public sealed partial class MainWindow : Window
         LocalizationService.SetLanguage(App.Settings.Current.Language);
         LocalizationService.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyLocalizedNavLabels);
         ApplyLocalizedNavLabels();
+
+        // First-run language selection popup (default: English)
+        RootLayout.Loaded += async (_, _) =>
+        {
+            if (!App.Settings.Current.LanguageSelected)
+            {
+                var chosen = await DriveDialogs.ShowFirstRunLanguagePickerAsync(Content.XamlRoot);
+                App.Settings.Current.Language = chosen;
+                App.Settings.Current.LanguageSelected = true;
+                App.Settings.Save();
+                LocalizationService.SetLanguage(chosen);
+            }
+        };
 
         _ = Task.Run(async () =>
         {
@@ -147,16 +161,41 @@ public sealed partial class MainWindow : Window
         });
     }
 
+    private CancellationTokenSource? _netChangeCts;
+
     private void OnNetworkAvailabilityChanged(object? sender, NetworkAvailabilityEventArgs e)
     {
         if (e.IsAvailable)
         {
-            _ = Task.Run(async () =>
-            {
-                await Task.Delay(3000);
-                await App.DriveEngine.AutoMountEnabledDrivesAsync("Network Reconnected");
-            });
+            ScheduleNetworkReconnect("Network Reconnected");
         }
+    }
+
+    private void OnNetworkAddressChanged(object? sender, EventArgs e)
+    {
+        // Fires when Tailscale, WireGuard, ZeroTier, or Wi-Fi/Ethernet acquires a new IP
+        ScheduleNetworkReconnect("VPN / Network Connected");
+    }
+
+    private void ScheduleNetworkReconnect(string reason)
+    {
+        _netChangeCts?.Cancel();
+        _netChangeCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _netChangeCts = cts;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(3500, cts.Token);
+                if (!cts.Token.IsCancellationRequested)
+                {
+                    await App.DriveEngine.AutoMountEnabledDrivesAsync(reason);
+                }
+            }
+            catch (TaskCanceledException) { }
+        }, cts.Token);
     }
 
     public void ApplyLiveAccentBrushes(
@@ -501,6 +540,7 @@ public sealed partial class MainWindow : Window
         _isExplicitExit = true;
         _trayService.SystemResumed -= OnSystemResumed;
         NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailabilityChanged;
+        NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;
         _trayService.Dispose();
         _trayFlyout?.Close();
         ((App)Application.Current).ShutdownCleanly();

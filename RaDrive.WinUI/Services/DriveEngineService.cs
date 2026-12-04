@@ -27,6 +27,8 @@ public sealed class DriveEngineService
     private readonly ConcurrentDictionary<string, int> _mountRcPorts = new();
     private readonly ConcurrentDictionary<string, string> _daemonMountedPoints = new();
     private readonly ConcurrentDictionary<string, byte> _intendedMountedIds = new();
+    private readonly ConcurrentDictionary<string, byte> _activeMountOps = new();
+    private readonly ConcurrentDictionary<string, (int Attempts, DateTimeOffset NextRetryUtc)> _watchdogBackoff = new();
     private readonly object _daemonLock = new();
     private int _sharedDaemonPid;
     private int _sharedDaemonPort;
@@ -328,6 +330,13 @@ public sealed class DriveEngineService
                 };
             }
 
+            // Fast pre-flight check for disconnected Tailscale
+            var preflightErr = NetworkDiagnosticsService.CheckPreFlightBlocker(config);
+            if (!string.IsNullOrWhiteSpace(preflightErr))
+            {
+                return new TestConnectionResult { Success = false, Message = preflightErr };
+            }
+
             // 2. Pre-validate required fields for remote providers
             var validationError = ValidateProviderConfig(provider, config);
             if (validationError is not null)
@@ -358,10 +367,12 @@ public sealed class DriveEngineService
 
                 if (exitCode != 0)
                 {
+                    var err = ParseRcloneError(stderr);
+                    if (string.IsNullOrWhiteSpace(err)) err = "Connection failed. Please check server settings and credentials.";
                     return new TestConnectionResult
                     {
                         Success = false,
-                        Message = ParseRcloneError(stderr)
+                        Message = NetworkDiagnosticsService.AppendHintIfRelevant(config, err)
                     };
                 }
 
@@ -422,7 +433,28 @@ public sealed class DriveEngineService
         });
     }
 
+    public bool IsDriveBusy(string id) => _activeMountOps.ContainsKey(id);
+
     public async Task<(bool Success, string Message, DriveItem? Drive)> MountDriveAsync(string id)
+    {
+        if (!_activeMountOps.TryAdd(id, 1))
+        {
+            return (false, "Mount operation already in progress for this drive.", null);
+        }
+
+        DrivesChanged?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            return await MountDriveCoreAsync(id);
+        }
+        finally
+        {
+            _activeMountOps.TryRemove(id, out _);
+            DrivesChanged?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private async Task<(bool Success, string Message, DriveItem? Drive)> MountDriveCoreAsync(string id)
     {
         return await Task.Run(async () =>
         {
@@ -436,6 +468,18 @@ public sealed class DriveEngineService
             var letterColon = $"{letter}:";
             var mountTargetArg = isFolderMount ? drive.MountFolderPath!.TrimEnd('\\') : letterColon;
             var drivePath = isFolderMount ? mountTargetArg : $"{letter}:\\";
+
+            // Fast pre-flight check: fail immediately (<50ms) if Tailscale address & Tailscale is disconnected
+            if (drive.Provider != "local_disk")
+            {
+                var blocker = NetworkDiagnosticsService.CheckPreFlightBlocker(drive.Config);
+                if (!string.IsNullOrWhiteSpace(blocker))
+                {
+                    SetDriveError(drives, idx, blocker);
+                    AddActivity(drive.Name, isFolderMount ? "" : letter, "Mount Failed", blocker, "Warning");
+                    return (false, blocker, drives[idx]);
+                }
+            }
 
             // Only run pre-mount TestConnection for fallback non-engine mounts;
             // rclone mount validates credentials directly and reports parsed errors from its log (saves 1-2s per mount).
@@ -611,7 +655,7 @@ public sealed class DriveEngineService
                     }
 
                     var mountedOk = false;
-                    for (int i = 0; i < 60; i++)
+                    for (int i = 0; i < 130; i++)
                     {
                         Thread.Sleep(i < 10 ? 50 : 150);
                         if (Directory.Exists(drivePath))
@@ -629,21 +673,33 @@ public sealed class DriveEngineService
                         break;
                     }
 
+                    var timedOutWhileRunning = !proc.HasExited;
                     try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
 
                     var logText = File.Exists(logFile) ? File.ReadAllText(logFile) : string.Empty;
-                    lastError = !string.IsNullOrWhiteSpace(logText)
-                        ? ParseRcloneError(logText)
-                        : $"Drive letter {letterColon} was not created by the RaDrive Engine. Check credentials and server status.";
+                    var parsedErr = !string.IsNullOrWhiteSpace(logText) ? ParseRcloneError(logText) : string.Empty;
+                    if (!string.IsNullOrWhiteSpace(parsedErr))
+                    {
+                        lastError = parsedErr;
+                    }
+                    else if (timedOutWhileRunning)
+                    {
+                        lastError = $"Timed out waiting for {mountTargetArg} to initialize. The server may be slow or unreachable.";
+                    }
+                    else
+                    {
+                        lastError = $"Drive {mountTargetArg} was not created by the RaDrive Engine. Check credentials and server status.";
+                    }
 
                     if (attempt == 0) Thread.Sleep(800);
                 }
 
                 if (!mountedViaDaemon && finalPid == 0)
                 {
-                    SetDriveError(drives, idx, lastError);
-                    AddActivity(drive.Name, letter, "Mount Failed", lastError, "Error");
-                    return (false, lastError, drives[idx]);
+                    var finalErr = NetworkDiagnosticsService.AppendHintIfRelevant(drive.Config, lastError);
+                    SetDriveError(drives, idx, finalErr);
+                    AddActivity(drive.Name, letter, "Mount Failed", finalErr, "Error");
+                    return (false, finalErr, drives[idx]);
                 }
 
                 if (mountedViaDaemon)
@@ -719,6 +775,7 @@ public sealed class DriveEngineService
             }
 
             _intendedMountedIds[drive.Id] = 1;
+            _watchdogBackoff.TryRemove(drive.Id, out _);
             drives[idx] = drive;
             PersistDrives(drives);
             if (!isFolderMount) ApplyCustomDriveIcon(letter, drive.CustomIconPath);
@@ -2015,13 +2072,17 @@ public sealed class DriveEngineService
         foreach (var line in Enumerable.Reverse(errStr.Split('\n')))
         {
             var trimmed = line.Trim();
-            if (!string.IsNullOrWhiteSpace(trimmed) && !trimmed.Contains("NOTICE: Config file"))
+            if (string.IsNullOrWhiteSpace(trimmed)) continue;
+            if (trimmed.Contains(" NOTICE:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith("NOTICE:", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.Contains("The service radrive-engine has been started", StringComparison.OrdinalIgnoreCase))
             {
-                return trimmed;
+                continue;
             }
+            return trimmed;
         }
 
-        return "Connection failed. Please check server settings and credentials.";
+        return string.Empty;
     }
 
     private static void KillMountProcessForDrive(string driveLetter)
@@ -2572,17 +2633,17 @@ public sealed class DriveEngineService
         try
         {
             var json = JsonSerializer.Serialize(body);
-            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
             using var resp = await client.PostAsync(
                 $"http://127.0.0.1:{_sharedDaemonPort}/mount/mount",
                 new StringContent(json, Encoding.UTF8, "application/json"));
 
             if (!resp.IsSuccessStatusCode) return false;
 
-            for (int i = 0; i < 30; i++)
+            for (int i = 0; i < 80; i++)
             {
                 if (Directory.Exists(drivePath)) return true;
-                await Task.Delay(i < 10 ? 50 : 120);
+                await Task.Delay(i < 10 ? 50 : 150);
             }
         }
         catch { }
@@ -2594,17 +2655,36 @@ public sealed class DriveEngineService
     {
         if (!_settings.Current.HealthWatchdogEnabled || _intendedMountedIds.IsEmpty) return 0;
 
+        var now = DateTimeOffset.UtcNow;
         var drives = GetDrives();
         int recovered = 0;
         foreach (var drive in drives)
         {
             if (!_intendedMountedIds.ContainsKey(drive.Id)) continue;
+            if (_activeMountOps.ContainsKey(drive.Id)) continue;
+
             var target = drive.IsFolderMount ? drive.MountFolderPath! : $"{drive.Letter.ToUpperInvariant()}:\\";
-            if (!Directory.Exists(target))
+            if (Directory.Exists(target))
             {
-                AddActivity(drive.Name, drive.IsFolderMount ? "" : drive.Letter, "Watchdog", $"Detected dropped mount on {drive.MountTargetDisplay}; reconnecting...", "Warning");
-                var (ok, _, _) = await MountDriveAsync(drive.Id);
-                if (ok) recovered++;
+                _watchdogBackoff.TryRemove(drive.Id, out _);
+                continue;
+            }
+
+            if (_watchdogBackoff.TryGetValue(drive.Id, out var state))
+            {
+                if (state.Attempts >= 3 || now < state.NextRetryUtc) continue;
+            }
+
+            var nextAttempt = state.Attempts + 1;
+            var backoffSecs = nextAttempt switch { 1 => 60, 2 => 180, _ => 300 };
+            _watchdogBackoff[drive.Id] = (nextAttempt, now.AddSeconds(backoffSecs));
+
+            AddActivity(drive.Name, drive.IsFolderMount ? "" : drive.Letter, "Watchdog", $"Detected dropped mount on {drive.MountTargetDisplay}; reconnecting (attempt {nextAttempt}/3)...", "Warning");
+            var (ok, _, _) = await MountDriveAsync(drive.Id);
+            if (ok)
+            {
+                _watchdogBackoff.TryRemove(drive.Id, out _);
+                recovered++;
             }
         }
         return recovered;

@@ -276,6 +276,27 @@
                         <!-- Card Body -->
                         <StackPanel x:Name="DrivesListPanel" Padding="16,12,16,14" Spacing="8" />
 
+                        <!-- No Search/Filter Matches State -->
+                        <StackPanel
+                            x:Name="NoMatchesPanel"
+                            Padding="24,32"
+                            Spacing="8"
+                            HorizontalAlignment="Center"
+                            Visibility="Collapsed">
+                            <FontIcon Glyph="&#xE721;" FontSize="24" Opacity="0.5" HorizontalAlignment="Center" />
+                            <TextBlock Text="No matching drives" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                            <TextBlock
+                                Text="No configured drives match your current filter."
+                                Opacity="0.65"
+                                TextWrapping="Wrap"
+                                TextAlignment="Center" />
+                            <Button
+                                Content="Clear Filter"
+                                Margin="0,4,0,0"
+                                HorizontalAlignment="Center"
+                                Click="ClearFilter_Click" />
+                        </StackPanel>
+
                         <!-- Empty State with 1-Click Quick-Connect Chips -->
                         <StackPanel
                             x:Name="EmptyStatePanel"

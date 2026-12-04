@@ -1497,6 +1497,94 @@ public static class DriveDialogs
         }
     }
 
+    public static async Task<string> ShowFirstRunLanguagePickerAsync(XamlRoot xamlRoot)
+    {
+        var selectedCode = string.IsNullOrWhiteSpace(App.Settings.Current.Language)
+            ? "en"
+            : App.Settings.Current.Language;
+
+        var grid = new Grid { ColumnSpacing = 8, RowSpacing = 8, Width = 380 };
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var langs = LocalizationService.SupportedLanguages;
+        var rowCount = (langs.Count + 1) / 2;
+        for (int r = 0; r < rowCount; r++)
+            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        var buttons = new List<(string Code, Button Btn)>();
+        var accentStyle = (Style)Application.Current.Resources["AccentButtonStyle"];
+
+        void RefreshStyles()
+        {
+            foreach (var (code, btn) in buttons)
+            {
+                if (string.Equals(code, selectedCode, StringComparison.OrdinalIgnoreCase))
+                {
+                    btn.Style = accentStyle;
+                }
+                else
+                {
+                    btn.ClearValue(FrameworkElement.StyleProperty);
+                }
+            }
+        }
+
+        for (int i = 0; i < langs.Count; i++)
+        {
+            var (code, displayName) = langs[i];
+            var btn = new Button
+            {
+                Content = displayName,
+                HorizontalAlignment = HorizontalAlignment.Stretch,
+                Padding = new Thickness(12, 8, 12, 8),
+                CornerRadius = new CornerRadius(6),
+                FontSize = 13
+            };
+            btn.Click += (_, _) =>
+            {
+                selectedCode = code;
+                RefreshStyles();
+                LocalizationService.SetLanguage(code);
+            };
+            Grid.SetRow(btn, i / 2);
+            Grid.SetColumn(btn, i % 2);
+            grid.Children.Add(btn);
+            buttons.Add((code, btn));
+        }
+
+        RefreshStyles();
+
+        var content = new StackPanel
+        {
+            Spacing = 14,
+            Children =
+            {
+                new TextBlock
+                {
+                    Text = "Choose your preferred display language. English is selected by default, and you can change this anytime in Settings.",
+                    FontSize = 13,
+                    Opacity = 0.75,
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 380
+                },
+                grid
+            }
+        };
+
+        var dialog = new ContentDialog
+        {
+            Title = "Welcome to RaDrive",
+            Content = content,
+            PrimaryButtonText = "Continue",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot
+        };
+
+        await dialog.ShowAsync();
+        return selectedCode;
+    }
+
     public static async Task<bool> ConfirmUnmountDriveAsync(XamlRoot xamlRoot, DriveItem drive)
     {
         var dialog = new ContentDialog

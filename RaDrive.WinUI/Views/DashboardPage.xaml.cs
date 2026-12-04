@@ -262,6 +262,15 @@ public sealed partial class DashboardPage : Page
         RenderDriveRows(ApplyDriveFilters(App.DriveEngine.GetDrives()));
     }
 
+    private void ClearFilter_Click(object sender, RoutedEventArgs e)
+    {
+        _activeGroupFilter = null;
+        DriveFilterBox.Text = string.Empty;
+        var all = App.DriveEngine.GetDrives();
+        RenderWorkspaceGroupTabs(all);
+        RenderDriveRows(all);
+    }
+
     private void AddDriveAccelerator_Invoked(Microsoft.UI.Xaml.Input.KeyboardAccelerator sender, Microsoft.UI.Xaml.Input.KeyboardAcceleratorInvokedEventArgs args)
     {
         args.Handled = true;
@@ -283,7 +292,9 @@ public sealed partial class DashboardPage : Page
     private void RenderDriveRows(List<DriveItem> drives)
     {
         DrivesListPanel.Children.Clear();
-        EmptyStatePanel.Visibility = drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var totalConfigured = App.DriveEngine.GetDrives().Count;
+        EmptyStatePanel.Visibility = totalConfigured == 0 ? Visibility.Visible : Visibility.Collapsed;
+        NoMatchesPanel.Visibility = totalConfigured > 0 && drives.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         DrivesListPanel.Visibility = drives.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
 
         var successDot = (Brush)Application.Current.Resources["SuccessDotBrush"];
@@ -298,13 +309,13 @@ public sealed partial class DashboardPage : Page
             var def = ProviderCatalog.GetById(drive.Provider);
             var isMounted = drive.Status == "mounted";
             var isError = drive.Status == "error";
-            var isBusy = _busyDriveIds.Contains(drive.Id);
+            var isBusy = _busyDriveIds.Contains(drive.Id) || App.DriveEngine.IsDriveBusy(drive.Id);
 
             var rowGrid = new Grid { ColumnSpacing = 12, Padding = new Thickness(0, 6, 0, 6) };
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Letter badge
             rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) }); // Name & target
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(160) }); // Storage / status
-            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); // Actions
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(170) }); // Storage / status
+            rowGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(246) }); // Fixed-width Actions column
 
             // Drive letter or folder mount badge
             var letterBadge = new Border
@@ -440,7 +451,7 @@ public sealed partial class DashboardPage : Page
             Grid.SetColumn(infoStack, 1);
             rowGrid.Children.Add(infoStack);
 
-            // Status & Storage column
+            // Status & Storage column (uniform 3-part layout across mounted & disconnected rows)
             var statusStack = new StackPanel { Spacing = 4, VerticalAlignment = VerticalAlignment.Center };
             var statusRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
             statusRow.Children.Add(new Ellipse
@@ -452,54 +463,81 @@ public sealed partial class DashboardPage : Page
             });
             statusRow.Children.Add(new TextBlock
             {
-                Text = isBusy ? "Working..." : isMounted ? "Mounted" : isError ? "Error" : "Disconnected",
+                Text = isBusy
+                    ? (isMounted ? "Unmounting..." : "Mounting...")
+                    : isMounted ? "Mounted" : isError ? "Error" : "Disconnected",
                 FontSize = 12,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold
+                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
+                Opacity = isMounted || isBusy || isError ? 1.0 : 0.55
             });
             statusStack.Children.Add(statusRow);
 
-            if (isMounted && drive.Stats.TotalBytes > 0)
+            var hasSpace = drive.Stats.TotalBytes > 0;
+            var pct = hasSpace ? Math.Clamp((double)drive.Stats.UsedBytes / drive.Stats.TotalBytes * 100.0, 0, 100) : 0;
+            statusStack.Children.Add(new ProgressBar
             {
-                var pct = Math.Clamp((double)drive.Stats.UsedBytes / drive.Stats.TotalBytes * 100.0, 0, 100);
-                statusStack.Children.Add(new ProgressBar { Value = pct, Maximum = 100, Height = 4 });
-                statusStack.Children.Add(new TextBlock
-                {
-                    Text = $"{DriveEngineService.FormatBytes(drive.Stats.UsedBytes)} / {DriveEngineService.FormatBytes(drive.Stats.TotalBytes)}",
-                    FontSize = 11,
-                    Opacity = 0.65
-                });
-            }
+                Value = isMounted ? pct : 0,
+                Maximum = 100,
+                Height = 4,
+                Opacity = isMounted ? 1.0 : 0.3
+            });
+            statusStack.Children.Add(new TextBlock
+            {
+                Text = isMounted && hasSpace
+                    ? $"{DriveEngineService.FormatBytes(drive.Stats.UsedBytes)} / {DriveEngineService.FormatBytes(drive.Stats.TotalBytes)}"
+                    : hasSpace
+                        ? $"{DriveEngineService.FormatBytes(drive.Stats.UsedBytes)} / {DriveEngineService.FormatBytes(drive.Stats.TotalBytes)}"
+                        : "— / —",
+                FontSize = 11,
+                Opacity = isMounted ? 0.65 : 0.35
+            });
             Grid.SetColumn(statusStack, 2);
             rowGrid.Children.Add(statusStack);
 
-            // Compact inline action buttons
-            var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, VerticalAlignment = VerticalAlignment.Center };
+            // Compact inline action buttons (fixed-width right-aligned for pixel-perfect column alignment)
+            var actions = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                Spacing = 6,
+                HorizontalAlignment = HorizontalAlignment.Right,
+                VerticalAlignment = VerticalAlignment.Center
+            };
 
             var mountBtn = new Button
             {
-                Content = isMounted ? "Unmount" : "Mount",
-                Padding = new Thickness(12, 5, 12, 5),
+                Content = isBusy
+                    ? (object)new ProgressRing
+                    {
+                        Width = 14,
+                        Height = 14,
+                        IsActive = true,
+                        HorizontalAlignment = HorizontalAlignment.Center,
+                        VerticalAlignment = VerticalAlignment.Center
+                    }
+                    : (isMounted ? "Unmount" : "Mount"),
+                Width = 88,
                 Height = 30,
+                Padding = new Thickness(8, 5, 8, 5),
                 FontSize = 12,
                 IsEnabled = !isBusy
             };
-            if (!isMounted) mountBtn.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
+            if (!isMounted && !isBusy) mountBtn.Style = (Style)Application.Current.Resources["AccentButtonStyle"];
             mountBtn.Click += async (_, _) => await ToggleMountAsync(drive);
             actions.Children.Add(mountBtn);
 
-            if (isMounted)
+            var explorerBtn = new Button
             {
-                var explorerBtn = new Button
-                {
-                    Width = 32,
-                    Height = 30,
-                    Padding = new Thickness(0),
-                    Content = new FontIcon { Glyph = "\uE8B7", FontSize = 13 }
-                };
-                ToolTipService.SetToolTip(explorerBtn, $"Open {drive.MountTargetDisplay} in File Explorer");
-                explorerBtn.Click += (_, _) => App.DriveEngine.OpenDriveInExplorer(drive);
-                actions.Children.Add(explorerBtn);
-            }
+                Width = 32,
+                Height = 30,
+                Padding = new Thickness(0),
+                IsEnabled = isMounted && !isBusy,
+                Content = new FontIcon { Glyph = "\uE8B7", FontSize = 13 }
+            };
+            ToolTipService.SetToolTip(explorerBtn, isMounted
+                ? $"Open {drive.MountTargetDisplay} in File Explorer"
+                : "Mount drive to open in File Explorer");
+            explorerBtn.Click += (_, _) => App.DriveEngine.OpenDriveInExplorer(drive);
+            actions.Children.Add(explorerBtn);
 
             var detailsBtn = new Button
             {
@@ -538,9 +576,9 @@ public sealed partial class DashboardPage : Page
                 Height = 30,
                 Padding = new Thickness(0),
                 Content = new FontIcon { Glyph = "\uE74D", FontSize = 13 },
-                IsEnabled = !isBusy
+                IsEnabled = !isMounted && !isBusy
             };
-            ToolTipService.SetToolTip(deleteBtn, "Remove drive");
+            ToolTipService.SetToolTip(deleteBtn, isMounted ? "Unmount drive to remove it" : "Remove drive");
             deleteBtn.Click += async (_, _) =>
             {
                 if (await DriveDialogs.ConfirmDeleteDriveAsync(XamlRoot, drive))
@@ -573,7 +611,7 @@ public sealed partial class DashboardPage : Page
         }
 
         _busyDriveIds.Add(drive.Id);
-        await RefreshAllAsync();
+        RenderDriveRows(ApplyDriveFilters(App.DriveEngine.GetDrives()));
 
         try
         {
@@ -596,7 +634,14 @@ public sealed partial class DashboardPage : Page
                 }
                 else
                 {
-                    _toast.Show("Mount Failed", msg, InfoBarSeverity.Error);
+                    var showTailscaleAction = msg.Contains("Tailscale", StringComparison.OrdinalIgnoreCase)
+                                           && NetworkDiagnosticsService.IsTailscaleInstalled();
+                    _toast.Show(
+                        "Mount Failed",
+                        msg,
+                        InfoBarSeverity.Error,
+                        actionLabel: showTailscaleAction ? "Open Tailscale" : null,
+                        onAction: showTailscaleAction ? () => NetworkDiagnosticsService.LaunchTailscale() : null);
                 }
             }
         }

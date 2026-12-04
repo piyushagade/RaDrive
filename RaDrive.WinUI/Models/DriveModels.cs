@@ -334,6 +334,9 @@ public sealed class AppSettings
     [JsonPropertyName("language")]
     public string Language { get; set; } = "en";
 
+    [JsonPropertyName("languageSelected")]
+    public bool LanguageSelected { get; set; }
+
     [JsonPropertyName("useSharedDaemon")]
     public bool UseSharedDaemon { get; set; } = true;
 
