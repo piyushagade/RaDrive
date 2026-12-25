@@ -109,6 +109,13 @@ public sealed partial class MainWindow : Window
         LocalizationService.LanguageChanged += (_, _) => DispatcherQueue.TryEnqueue(ApplyLocalizedNavLabels);
         ApplyLocalizedNavLabels();
 
+        // Sync sidebar update indicator whenever an update is detected
+        UpdateService.UpdateAvailableDetected += (_, res) => DispatcherQueue.TryEnqueue(() => ShowSidebarUpdateBadge(res));
+        if (UpdateService.LastAvailableUpdate is not null)
+        {
+            ShowSidebarUpdateBadge(UpdateService.LastAvailableUpdate);
+        }
+
         // First-run language selection popup (default: English)
         RootLayout.Loaded += async (_, _) =>
         {
@@ -309,6 +316,9 @@ public sealed partial class MainWindow : Window
 
         if (args.SelectedItem is NavigationViewItem item)
         {
+            if (string.Equals(item.Tag?.ToString(), "update", StringComparison.OrdinalIgnoreCase))
+                return;
+
             var targetType = item.Tag?.ToString() switch
             {
                 "activity" => typeof(ActivityPage),
@@ -322,6 +332,27 @@ public sealed partial class MainWindow : Window
                 ContentFrame.Navigate(targetType);
             }
         }
+    }
+
+    private async void NavView_ItemInvoked(NavigationView sender, NavigationViewItemInvokedEventArgs args)
+    {
+        if (args.InvokedItemContainer == UpdateNavItem && UpdateService.LastAvailableUpdate is { } update)
+        {
+            await DriveDialogs.ShowUpdateDialogAsync(Content.XamlRoot, update);
+        }
+    }
+
+    private void ShowSidebarUpdateBadge(UpdateCheckResult update)
+    {
+        UpdateNavItem.Content = $"Update to v{update.LatestVersion}";
+        ToolTipService.SetToolTip(UpdateNavItem, $"RaDrive v{update.LatestVersion} is available — click for 1-click update");
+        UpdateNavItem.Visibility = Visibility.Visible;
+    }
+
+    public void ExitForUpdate()
+    {
+        _isExplicitExit = true;
+        Close();
     }
 
     private void NavView_PaneChanged(NavigationView sender, object args)

@@ -227,7 +227,7 @@ public sealed class DriveItem
     public string? CustomIconPath { get; set; }
 
     [JsonPropertyName("mountAsNetworkDrive")]
-    public bool MountAsNetworkDrive { get; set; }
+    public bool MountAsNetworkDrive { get; set; } = true;
 
     [JsonPropertyName("mountFolderPath")]
     public string? MountFolderPath { get; set; }
@@ -342,6 +342,9 @@ public sealed class AppSettings
 
     [JsonPropertyName("healthWatchdogEnabled")]
     public bool HealthWatchdogEnabled { get; set; } = true;
+
+    [JsonPropertyName("autoCheckUpdates")]
+    public bool AutoCheckUpdates { get; set; } = true;
 }
 
 public sealed class SystemInfo

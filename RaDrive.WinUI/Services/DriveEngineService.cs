@@ -579,16 +579,20 @@ public sealed class DriveEngineService
                     var dirCache = string.IsNullOrWhiteSpace(drive.Config.DirCacheTime) ? "5m" : drive.Config.DirCacheTime.Trim();
 
                     var args = new StringBuilder();
+                    var useNetworkMode = drive.MountAsNetworkDrive && !isFolderMount;
+                    var volName = useNetworkMode && !drive.Name.StartsWith(@"\\", StringComparison.Ordinal)
+                        ? $@"\\RaDrive\{drive.Name.Replace('\\', '_').Replace('/', '_')}"
+                        : drive.Name;
                     args.Append($"mount \"{remote}\" \"{mountTargetArg}\" ");
                     args.Append($"--config \"{confPath}\" ");
-                    args.Append($"--volname \"{drive.Name}\" ");
+                    args.Append($"--volname \"{volName}\" ");
                     args.Append($"--vfs-cache-mode {vfsMode} --links ");
                     args.Append($"--dir-cache-time {dirCache} ");
                     if (!string.IsNullOrWhiteSpace(drive.Config.VfsReadAhead))
                     {
                         args.Append($"--vfs-read-ahead {drive.Config.VfsReadAhead.Trim()} ");
                     }
-                    if (drive.MountAsNetworkDrive && !isFolderMount)
+                    if (useNetworkMode)
                     {
                         args.Append("--network-mode ");
                     }
@@ -778,7 +782,11 @@ public sealed class DriveEngineService
             _watchdogBackoff.TryRemove(drive.Id, out _);
             drives[idx] = drive;
             PersistDrives(drives);
-            if (!isFolderMount) ApplyCustomDriveIcon(letter, drive.CustomIconPath);
+            if (!isFolderMount)
+            {
+                ApplyCustomDriveIcon(letter, drive.CustomIconPath);
+                try { SHChangeNotify(0x00000100, 0x0005, drivePath, IntPtr.Zero); } catch { }
+            }
             AddActivity(drive.Name, isFolderMount ? "" : letter, "Mounted", $"Mounted {drive.Name} at {drive.MountTargetDisplay}.", "Success");
             DrivesChanged?.Invoke(this, EventArgs.Empty);
             return (true, $"Mounted {drive.Name} at {drive.MountTargetDisplay}", drive);
@@ -2612,14 +2620,19 @@ public sealed class DriveEngineService
             extraOpts.Add("gid=-1");
         }
 
+        var useNetworkMode = drive.MountAsNetworkDrive && !drive.IsFolderMount;
+        var volName = useNetworkMode && !drive.Name.StartsWith(@"\\", StringComparison.Ordinal)
+            ? $@"\\RaDrive\{drive.Name.Replace('\\', '_').Replace('/', '_')}"
+            : drive.Name;
+
         var body = new Dictionary<string, object>
         {
             ["fs"] = remote,
             ["mountPoint"] = mountTargetArg,
             ["mountOpt"] = new Dictionary<string, object>
             {
-                ["VolumeName"] = drive.Name,
-                ["NetworkMode"] = drive.MountAsNetworkDrive && !drive.IsFolderMount,
+                ["VolumeName"] = volName,
+                ["NetworkMode"] = useNetworkMode,
                 ["AllowOther"] = drive.MountAsPublicDrive,
                 ["ExtraOptions"] = extraOpts
             },

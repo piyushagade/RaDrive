@@ -50,6 +50,7 @@ public sealed partial class SettingsPage : Page
         MinimizeToTrayToggle.IsOn = s.MinimizeToTray;
         AutoStartToggle.IsOn = s.AutoStartOnBoot;
         ContextMenuToggle.IsOn = s.ExplorerContextMenuEnabled;
+        AutoCheckUpdatesToggle.IsOn = s.AutoCheckUpdates;
         SharedDaemonToggle.IsOn = s.UseSharedDaemon;
         HealthWatchdogToggle.IsOn = s.HealthWatchdogEnabled;
 
@@ -211,6 +212,7 @@ public sealed partial class SettingsPage : Page
         s.MinimizeToTray = MinimizeToTrayToggle.IsOn;
         s.AutoStartOnBoot = AutoStartToggle.IsOn;
         s.ExplorerContextMenuEnabled = ContextMenuToggle.IsOn;
+        s.AutoCheckUpdates = AutoCheckUpdatesToggle.IsOn;
         s.UseSharedDaemon = SharedDaemonToggle.IsOn;
         s.HealthWatchdogEnabled = HealthWatchdogToggle.IsOn;
         if (LanguageCombo.SelectedItem is ComboBoxItem langItem && langItem.Tag is string langCode)
@@ -237,6 +239,24 @@ public sealed partial class SettingsPage : Page
         App.ApplyTheme(s.Theme);
         await App.DriveEngine.ApplyBandwidthLimitsToRunningMountsAsync();
         _toast.Show("Settings Saved", "Preferences persisted and applied to active mounts.", InfoBarSeverity.Success);
+    }
+
+    private async void CheckUpdatesNow_Click(object sender, RoutedEventArgs e)
+    {
+        CheckUpdatesNowBtn.IsEnabled = false;
+        CheckUpdatesNowBtn.Content = "Checking...";
+        var res = await UpdateService.CheckForUpdatesAsync();
+        CheckUpdatesNowBtn.IsEnabled = true;
+        CheckUpdatesNowBtn.Content = "Check Now";
+
+        if (res.UpdateAvailable)
+        {
+            await DriveDialogs.ShowUpdateDialogAsync(XamlRoot, res);
+        }
+        else
+        {
+            _toast.Show("Updates", res.Message, InfoBarSeverity.Informational);
+        }
     }
 
     private async void InstallDriver_Click(object sender, RoutedEventArgs e)

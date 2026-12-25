@@ -77,7 +77,7 @@
                     Severity="Informational"
                     Title="Update Available">
                     <InfoBar.ActionButton>
-                        <Button x:Name="InstallUpdateBtn" Content="Download &amp; Install" Click="InstallUpdate_Click" />
+                        <Button x:Name="InstallUpdateBtn" Content="Update Now" Style="{ThemeResource AccentButtonStyle}" Click="InstallUpdate_Click" />
                     </InfoBar.ActionButton>
                 </InfoBar>
 

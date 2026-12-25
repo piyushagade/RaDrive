@@ -54,6 +54,7 @@
             IsBackButtonVisible="Collapsed"
             IsSettingsVisible="True"
             SelectionChanged="NavView_SelectionChanged"
+            ItemInvoked="NavView_ItemInvoked"
             PaneOpening="NavView_PaneChanged"
             PaneClosing="NavView_PaneChanged">
             <NavigationView.MenuItems>
@@ -75,6 +76,20 @@
             </NavigationView.MenuItems>
 
             <NavigationView.FooterMenuItems>
+                <NavigationViewItem
+                    x:Name="UpdateNavItem"
+                    Content="Update Available"
+                    Tag="update"
+                    SelectsOnInvoked="False"
+                    Visibility="Collapsed"
+                    ToolTipService.ToolTip="Click to download and install the latest RaDrive update">
+                    <NavigationViewItem.Icon>
+                        <FontIcon Glyph="&#xE896;" Foreground="{StaticResource BrandAccentBrush}" />
+                    </NavigationViewItem.Icon>
+                    <NavigationViewItem.InfoBadge>
+                        <InfoBadge />
+                    </NavigationViewItem.InfoBadge>
+                </NavigationViewItem>
                 <NavigationViewItem Content="What's New" Tag="whatsnew">
                     <NavigationViewItem.Icon>
                         <FontIcon Glyph="&#xE789;" />

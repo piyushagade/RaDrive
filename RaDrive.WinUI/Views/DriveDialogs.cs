@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using Microsoft.UI.Text;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
@@ -491,8 +493,19 @@ public static class DriveDialogs
         var readOnlyCheck = new CheckBox { Content = "Read-Only", IsChecked = existing?.ReadOnly ?? false, MinWidth = 0 };
         var autoMountCheck = new CheckBox { Content = "Auto-mount on boot", IsChecked = existing?.AutoMount ?? true, MinWidth = 0 };
         var fileLockCheck = new CheckBox { Content = "Office File Lock", IsChecked = existing?.FileLock ?? selectedProvider.SupportsFileLock, MinWidth = 0 };
-        var mountAsNetworkCheck = new CheckBox { Content = "Mount as Network Drive", IsChecked = existing?.MountAsNetworkDrive ?? false, MinWidth = 0 };
-        var mountAsPublicCheck = new CheckBox { Content = "Public Drive (Admin Apps)", IsChecked = existing?.MountAsPublicDrive ?? false, MinWidth = 0 };
+        var mountAsNetworkCheck = new CheckBox
+        {
+            Content = "Mount as Network Drive (Admin Terminal Compatible)",
+            IsChecked = existing?.MountAsNetworkDrive ?? (selectedProvider.Id != "local_folder"),
+            MinWidth = 0
+        };
+        ToolTipService.SetToolTip(
+            mountAsNetworkCheck,
+            "Mounts via the Windows Network Provider (--network-mode) so Administrator terminals and elevated apps can access the drive when Windows Linked Connections is enabled.");
+        var mountAsPublicCheck = new CheckBox { Content = "Public Drive (All Users ACL)", IsChecked = existing?.MountAsPublicDrive ?? false, MinWidth = 0 };
+        ToolTipService.SetToolTip(
+            mountAsPublicCheck,
+            "Sets -o uid=-1,gid=-1 so elevated apps and other Windows accounts have full file permission on the mounted volume.");
         var ignoreSslCheck = new CheckBox { Content = "Ignore Self-Signed SSL", IsChecked = existing?.Config.IgnoreSslErrors ?? false, MinWidth = 0 };
         var useTrashCheck = new CheckBox { Content = "Use Cloud Trash / Recycle Bin", IsChecked = existing?.Config.UseTrash ?? true, MinWidth = 0 };
 
@@ -1642,6 +1655,200 @@ public static class DriveDialogs
             XamlRoot = xamlRoot
         };
         return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
+
+    public static async Task ShowUpdateDialogAsync(XamlRoot xamlRoot, UpdateCheckResult update)
+    {
+        var isPortable = update.UsesPortableSelfUpdate;
+        var modeLabel = isPortable ? "Portable Self-Update" : "Installer Upgrade";
+        var sizeBytes = update.GetPreferredSizeBytes();
+        var sizeLabel = sizeBytes > 0 ? $" · {UpdateService.FormatMb(sizeBytes)}" : string.Empty;
+        var dateLabel = update.PublishedAt.HasValue ? $" · Released {update.PublishedAt.Value.ToLocalTime():MMM d, yyyy}" : string.Empty;
+
+        var headerMeta = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        headerMeta.Children.Add(new Border
+        {
+            Background = (Brush)Application.Current.Resources["BrandAccentSubtleBrush"],
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(9, 3, 9, 3),
+            Child = new TextBlock
+            {
+                Text = $"v{update.CurrentVersion} → v{update.LatestVersion}",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = (Brush)Application.Current.Resources["BrandAccentBrush"]
+            }
+        });
+        headerMeta.Children.Add(new Border
+        {
+            Background = (Brush)Application.Current.Resources["MutedPillBrush"],
+            CornerRadius = new CornerRadius(10),
+            Padding = new Thickness(9, 3, 9, 3),
+            Child = new TextBlock
+            {
+                Text = modeLabel + sizeLabel,
+                FontSize = 12,
+                Opacity = 0.85
+            }
+        });
+
+        var subInfo = new TextBlock
+        {
+            Text = (isPortable
+                ? "Downloads, verifies SHA-256, replaces portable files in place, and relaunches RaDrive automatically."
+                : "Downloads, verifies SHA-256, runs the silent installer, and relaunches RaDrive automatically.") + dateLabel,
+            FontSize = 12,
+            Opacity = 0.7,
+            TextWrapping = TextWrapping.Wrap
+        };
+
+        var notesText = string.IsNullOrWhiteSpace(update.ReleaseNotes)
+            ? "Includes stability improvements, fixes, and enhancements. Open the GitHub release page for full details."
+            : update.ReleaseNotes.Trim();
+
+        var notesBorder = new Border
+        {
+            CornerRadius = new CornerRadius(6),
+            BorderThickness = new Thickness(1),
+            Background = (Brush)Application.Current.Resources["CardBackgroundFillColorSecondaryBrush"],
+            BorderBrush = (Brush)Application.Current.Resources["CardStrokeColorDefaultBrush"],
+            Padding = new Thickness(12, 10, 12, 10),
+            Child = new ScrollViewer
+            {
+                MaxHeight = 200,
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                Content = new TextBlock
+                {
+                    Text = notesText,
+                    FontSize = 12,
+                    TextWrapping = TextWrapping.Wrap,
+                    Opacity = 0.88,
+                    IsTextSelectionEnabled = true
+                }
+            }
+        };
+
+        var progressBar = new ProgressBar
+        {
+            Minimum = 0,
+            Maximum = 100,
+            Value = 0,
+            IsIndeterminate = false,
+            Visibility = Visibility.Collapsed
+        };
+
+        var statusText = new TextBlock
+        {
+            FontSize = 12,
+            Opacity = 0.78,
+            TextWrapping = TextWrapping.Wrap,
+            Visibility = Visibility.Collapsed
+        };
+
+        var errorBar = new InfoBar
+        {
+            IsOpen = false,
+            IsClosable = false,
+            Severity = InfoBarSeverity.Error,
+            Title = "Update Failed"
+        };
+
+        var content = new StackPanel { Spacing = 12, MinWidth = 440 };
+        content.Children.Add(headerMeta);
+        content.Children.Add(subInfo);
+        content.Children.Add(notesBorder);
+        content.Children.Add(progressBar);
+        content.Children.Add(statusText);
+        content.Children.Add(errorBar);
+
+        var hasDirect = !string.IsNullOrWhiteSpace(update.GetPreferredDownloadUrl());
+        var dialog = new ContentDialog
+        {
+            Title = $"RaDrive v{update.LatestVersion} Available",
+            Content = content,
+            PrimaryButtonText = hasDirect ? "Update & Restart" : "Open Release Page",
+            SecondaryButtonText = hasDirect ? "Release Page" : null,
+            CloseButtonText = "Later",
+            DefaultButton = ContentDialogButton.Primary,
+            XamlRoot = xamlRoot
+        };
+
+        CancellationTokenSource? cts = null;
+        bool isDownloading = false;
+
+        dialog.PrimaryButtonClick += async (sender, args) =>
+        {
+            if (!hasDirect)
+            {
+                try { Process.Start(new ProcessStartInfo { FileName = update.ReleaseUrl, UseShellExecute = true }); } catch { }
+                return;
+            }
+
+            args.Cancel = true;
+            if (isDownloading) return;
+            isDownloading = true;
+
+            errorBar.IsOpen = false;
+            sender.IsPrimaryButtonEnabled = false;
+            sender.IsSecondaryButtonEnabled = false;
+            sender.CloseButtonText = "Cancel";
+            progressBar.Visibility = Visibility.Visible;
+            progressBar.IsIndeterminate = true;
+            statusText.Visibility = Visibility.Visible;
+            statusText.Text = "Starting download...";
+
+            cts = new CancellationTokenSource();
+            var progress = new Progress<UpdateProgress>(p =>
+            {
+                progressBar.IsIndeterminate = p.IsIndeterminate;
+                if (!p.IsIndeterminate) progressBar.Value = p.Percent;
+                statusText.Text = p.StatusText;
+            });
+
+            var result = await UpdateService.DownloadAndApplyUpdateAsync(update, progress, cts.Token);
+
+            isDownloading = false;
+            if (result.Success)
+            {
+                statusText.Text = result.Message;
+                if (result.ShouldExitApp)
+                {
+                    sender.Hide();
+                    App.MainWin?.ExitForUpdate();
+                }
+                else
+                {
+                    sender.Hide();
+                }
+            }
+            else
+            {
+                progressBar.Visibility = Visibility.Collapsed;
+                statusText.Visibility = Visibility.Collapsed;
+                errorBar.Message = result.Message;
+                errorBar.IsOpen = true;
+                sender.IsPrimaryButtonEnabled = true;
+                sender.IsSecondaryButtonEnabled = true;
+                sender.PrimaryButtonText = "Retry Update";
+                sender.CloseButtonText = "Close";
+            }
+        };
+
+        dialog.SecondaryButtonClick += (_, _) =>
+        {
+            try { Process.Start(new ProcessStartInfo { FileName = update.ReleaseUrl, UseShellExecute = true }); } catch { }
+        };
+
+        dialog.CloseButtonClick += (_, _) =>
+        {
+            if (isDownloading)
+            {
+                try { cts?.Cancel(); } catch { }
+            }
+        };
+
+        await dialog.ShowAsync();
+        cts?.Dispose();
     }
 
     private static Color ParseHexColor(string hex)

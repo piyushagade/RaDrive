@@ -230,6 +230,39 @@
                                     OffContent=""
                                     VerticalAlignment="Center" />
                             </Grid>
+
+                            <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                            <!-- Automatic Updates -->
+                            <Grid ColumnSpacing="16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Spacing="2" VerticalAlignment="Center">
+                                    <TextBlock Text="Automatic Updates" FontSize="14" FontWeight="SemiBold" />
+                                    <TextBlock
+                                        Text="Check GitHub Releases on startup and enable 1-click SHA-256 verified in-app updates (Installer &amp; Portable)."
+                                        FontSize="12"
+                                        Opacity="0.65"
+                                        TextWrapping="Wrap" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                    <Button
+                                        x:Name="CheckUpdatesNowBtn"
+                                        Content="Check Now"
+                                        CornerRadius="6"
+                                        Padding="12,5"
+                                        Click="CheckUpdatesNow_Click" />
+                                    <ToggleSwitch
+                                        x:Name="AutoCheckUpdatesToggle"
+                                        MinWidth="0"
+                                        HorizontalAlignment="Right"
+                                        OnContent=""
+                                        OffContent=""
+                                        VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </StackPanel>
                 </Border>

@@ -27,7 +27,11 @@ public sealed partial class DashboardPage : Page
         {
             await RefreshAllAsync();
             _telemetryTimer.Start();
-            if (!_startupUpdateChecked)
+            if (UpdateService.LastAvailableUpdate is { UpdateAvailable: true } cachedUpdate)
+            {
+                ShowUpdateBanner(cachedUpdate);
+            }
+            else if (!_startupUpdateChecked && App.Settings.Current.AutoCheckUpdates)
             {
                 _startupUpdateChecked = true;
                 _ = CheckForStartupUpdateAsync();
@@ -231,30 +235,27 @@ public sealed partial class DashboardPage : Page
         }
     }
 
+    private void ShowUpdateBanner(UpdateCheckResult result)
+    {
+        _pendingUpdate = result;
+        UpdateBannerBar.Title = $"RaDrive v{result.LatestVersion} Available";
+        UpdateBannerBar.Message = result.Message;
+        UpdateBannerBar.IsOpen = true;
+    }
+
     private async Task CheckForStartupUpdateAsync()
     {
         var result = await UpdateService.CheckForUpdatesAsync();
         if (result.UpdateAvailable)
         {
-            _pendingUpdate = result;
-            DispatcherQueue.TryEnqueue(() =>
-            {
-                UpdateBannerBar.Title = $"RaDrive v{result.LatestVersion} Available";
-                UpdateBannerBar.Message = result.Message;
-                UpdateBannerBar.IsOpen = true;
-            });
+            DispatcherQueue.TryEnqueue(() => ShowUpdateBanner(result));
         }
     }
 
     private async void InstallUpdate_Click(object sender, RoutedEventArgs e)
     {
         if (_pendingUpdate is null) return;
-        InstallUpdateBtn.IsEnabled = false;
-        InstallUpdateBtn.Content = "Downloading...";
-        var (ok, msg) = await UpdateService.DownloadAndLaunchInstallerAsync(_pendingUpdate);
-        InstallUpdateBtn.IsEnabled = true;
-        InstallUpdateBtn.Content = "Download & Install";
-        _toast.Show(ok ? "Update Ready" : "Update Failed", msg, ok ? InfoBarSeverity.Success : InfoBarSeverity.Error);
+        await DriveDialogs.ShowUpdateDialogAsync(XamlRoot, _pendingUpdate);
     }
 
     private void DriveFilterBox_TextChanged(object sender, TextChangedEventArgs e)
